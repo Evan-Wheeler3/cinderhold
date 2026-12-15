@@ -1,0 +1,13 @@
+import * as THREE from 'three';import {loadAll,Fighter,makeWeapon,lib} from './fighter.js';import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js';
+const r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(1400,800);document.body.append(r.domElement);r.toneMapping=THREE.ACESFilmicToneMapping;
+const s=new THREE.Scene();s.background=new THREE.Color('#44525a');s.environment=new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(),.04).texture;s.environmentIntensity=.6;
+const d=new THREE.DirectionalLight('#ffd0a0',3);d.position.set(3,5,4);s.add(d);const c=new THREE.PerspectiveCamera(30,1.75,.1,100);c.position.set(0,1.6,9.5);c.lookAt(0,1.2,0);
+await loadAll(()=>{});
+const defs=[['knight','Knight','Knight_Helmet','Idle'],['barbarian','Barbarian','Barbarian_Hat','2H_Melee_Idle'],['mage','Mage','Mage_Hat','1H_Melee_Attack_Chop'],['rogue','Rogue',0,'Blocking'],['ranger','Rogue',0,'1H_Melee_Attack_Slice_Horizontal'],['warrior','Skeleton_Warrior','Skeleton_Warrior_Helmet','Idle_Combat'],['srogue','Skeleton_Rogue','Skeleton_Rogue_Hood','2H_Melee_Attack_Chop']];
+const W=[{len:1.15,w:.15},{kind:'axe',len:1.3,w:.4,dbl:1,glow:'#ff5a20'},{len:1.2,w:.2,shape:'jag',glow:'#39c8ff'},{len:1.1,w:.2,shape:'curved'},{len:1.1,w:.2,shape:'leaf',trim:'#8d9aa0'},{len:1.2,w:.24,shape:'cleaver'},{len:1.7,w:.26,hilt:.45}];
+defs.forEach((x,i)=>{const f=new Fighter();const P=x[1];const o=i==0?{dye:'#8a2020',metal:'#e0b060'}:{};
+ for(const k of ['ArmLeft','ArmRight','Body','LegLeft','LegRight'])f.part(k,x[0],P+'_'+k,o);
+ f.part('h',x[0],x[0]=='ranger'?'Rogue_Head_Hooded':x[0]=='mage'?P+'_Head':P+'_Head',o);if(x[2])f.part('helm',x[0],x[2],o);
+ if(P.startsWith('Skel'))for(const k of ['Eyes','Jaw'])f.part(k,x[0],P+'_'+k);
+ const w=makeWeapon(W[i]);f.hold('w',w);f.root.position.x=(i-3)*1.35;f.play(x[3]);f.mix.update(.45);s.add(f.root)});
+r.render(s,c);window.done=1;

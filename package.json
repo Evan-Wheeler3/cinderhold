@@ -1,0 +1,25 @@
+{
+  "name": "cinderhold",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "npm run build:duel && npm run build:armory && npm run build:v1",
+    "build:duel": "esbuild src/fight.js --bundle --minify --keep-names --format=esm --outfile=duel/fight.js --log-level=warning",
+    "build:armory": "esbuild src/app.js --bundle --minify --format=esm --outfile=pub/app.js --log-level=warning",
+    "build:v1": "esbuild v1/src/main.js --bundle --minify --format=esm --outfile=v1/pub/game.js --log-level=warning",
+    "build:poses": "esbuild src/gl.js --bundle --format=esm --outfile=pub/gl_t.js --log-level=warning",
+    "duel": "python3 -m http.server 8125 -d duel",
+    "armory": "python3 -m http.server 8124 -d pub",
+    "v1": "python3 -m http.server 8123 -d v1/pub"
+  },
+  "dependencies": {
+    "three": "^0.184.0"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "esbuild": "^0.28.2",
+    "meshoptimizer": "^1.3.0"
+  }
+}

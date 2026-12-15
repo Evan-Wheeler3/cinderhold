@@ -1,0 +1,35 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Cinderhold armory</title>
+<meta name="claude:search" content="A 3D knight customization screen for a dark fantasy sword game. Swap 30 each of armor suits, helmets, swords, shields, capes and magic rings on a realistic knight, change poses, spin and zoom, charge and cast ring spells, and flag pieces for changes. Character creator, armor viewer, equipment showcase.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Grenze+Gotisch:wght@500;600&display=swap">
+<style>
+:root{color-scheme:dark;--ink:#ebe3d3;--dim:#aaa292;--bg:#14120f;--p:#14120ff2;--ln:#ffffff1c;--ac:#a5301f;--go:#d9b25c;--hd:"Grenze Gotisch",Georgia,serif}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;background:#3c4648;color:var(--ink);font:500 16px/1.3 "Barlow Semi Condensed",system-ui,sans-serif;user-select:none;-webkit-user-select:none;overscroll-behavior:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}button:focus-visible,textarea:focus-visible{outline:2px solid var(--go);outline-offset:-2px}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body><canvas id="gl"></canvas>
+<style>
+#load{position:fixed;inset:0;background:var(--bg);display:grid;place-content:center;justify-items:center;gap:16px;z-index:9;text-align:center;padding:24px}#load h1{font:600 46px/1 var(--hd);margin:0}#load p{margin:0;color:var(--dim)}#load div{width:220px;height:3px;background:var(--ln)}#load i{display:block;height:100%;width:0;background:var(--ac);transition:width .3s}
+#top{position:fixed;top:8px;left:12px;right:12px;display:flex;gap:4px 14px;justify-content:space-between;text-shadow:0 1px 5px #000c;font-weight:600}#top button{min-height:44px;padding:0 4px;white-space:nowrap}
+#pose{position:fixed;left:8px;top:58px;display:grid;gap:4px;justify-items:start;text-shadow:0 1px 5px #000c}#pose button{min-height:44px;min-width:60px;padding:0 10px;text-align:left;font-weight:600;border-left:3px solid transparent}#pose [aria-pressed=true]{border-color:var(--ac);color:#fff}#pose [aria-pressed=false]{color:#d8d2c6}
+#spin{position:fixed;right:18px;top:66px;width:22px;height:22px;border:3px solid #fff3;border-top-color:#fff;border-radius:50%;opacity:0}#spin.on{opacity:1;animation:s 1s linear infinite}@keyframes s{to{transform:rotate(1turn)}}
+#pan{position:fixed;left:0;right:0;bottom:0;height:43%;background:var(--p);display:flex;flex-direction:column;transition:transform .35s}.closed #pan,.cast #pan{transform:translateY(100%)}.cast #top,.cast #pose{opacity:0;pointer-events:none}
+#tabs{flex:none;display:flex;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--ln);padding:0 4px}#tabs button{flex:1 0 auto;height:46px;padding:0 12px;font-weight:600;font-size:17px;color:var(--dim);border-bottom:3px solid transparent}#tabs [aria-selected=true]{color:var(--ink);border-color:var(--ac)}
+#hd{flex:none;display:flex;align-items:center;gap:10px;padding:8px 14px 6px}#hd>div{flex:1}#nm{font:600 27px/1 var(--hd)}#sb,#no{font-size:15px;color:var(--dim)}#sb{margin-top:2px}#flag{min-height:44px;min-width:78px;background:#ffffff14;font-weight:600}#flag.on{background:var(--ac)}
+#grid{flex:1;overflow-y:auto;overscroll-behavior:contain;display:grid;grid-template-columns:repeat(auto-fill,minmax(66px,1fr));gap:5px;padding:4px 12px 14px;align-content:start}.it{aspect-ratio:1;background-color:#262320;background-size:1000% 300%;position:relative}.it.on{box-shadow:inset 0 0 0 3px var(--go)}.it.fl::after{content:"";position:absolute;right:0;top:0;border:9px solid var(--ac);border-left-color:transparent;border-bottom-color:transparent}
+#cast{position:fixed;right:14px;bottom:calc(43% + 14px);min-height:58px;min-width:150px;background:#14120fe0;font:600 23px/1 var(--hd);overflow:hidden;touch-action:none;z-index:2}#cast span{position:relative}#cast i{position:absolute;inset:0 auto 0 0;width:0;background:var(--ac)}.cast #cast,.closed #cast{bottom:26px}
+#toast{position:fixed;left:50%;bottom:46%;transform:translateX(-50%);background:var(--bg);padding:9px 15px;opacity:0;transition:opacity .2s;pointer-events:none;font-weight:600;text-align:center}#toast.on{opacity:1}
+dialog{background:#1d1a17;color:var(--ink);border:0;padding:22px;width:min(92vw,420px)}dialog::backdrop{background:#000a}dialog h2{font:600 29px/1 var(--hd);margin:0 0 12px}textarea{width:100%;height:92px;background:#0005;color:var(--ink);border:1px solid #fff3;font:inherit;padding:10px;user-select:text;-webkit-user-select:text}pre{white-space:pre-wrap;font:inherit;max-height:44vh;overflow:auto;user-select:text;-webkit-user-select:text;color:#d6cebf;margin:0}.bt{display:flex;gap:8px;margin-top:14px}.bt button{flex:1;min-height:48px;background:#ffffff18;font-weight:600}.bt .p{background:var(--ac)}
+@media(min-aspect-ratio:95/100){#pan{left:auto;top:0;height:100%;width:40%}.closed #pan,.cast #pan{transform:translateX(100%)}#top{right:calc(40% + 12px)}.closed #top{right:12px}#cast{right:calc(40% + 16px);bottom:18px}.closed #cast,.cast #cast{right:16px;bottom:18px}#toast{left:30%;bottom:20px}#spin{right:calc(40% + 18px)}}
+</style>
+<div id="top"><button id="rnd">Random</button><button id="rev">Review</button><button id="hide">Hide panel</button><button id="snd">Sound on</button></div>
+<div id="pose" role="group" aria-label="Pose"></div><div id="spin" aria-hidden="true"></div>
+<button id="cast" hidden><i></i><span>Hold to charge</span></button>
+<div id="pan"><div id="tabs" role="tablist"></div><div id="hd"><div><div id="nm"></div><div id="sb"></div></div><span id="no"></span><button id="flag"><span>Flag</span></button></div><div id="grid"></div></div>
+<div id="toast" role="status"></div>
+<dialog id="fl"><h2></h2><label for="note">What should change?</label><textarea id="note" placeholder="Horns too long, wrong color, clipping at the shoulder"></textarea><div class="bt"><button id="fc">Cancel</button><button class="p" id="fs">Flag it</button></div></dialog>
+<dialog id="rv"><h2>Your review</h2><pre id="rt"></pre><div class="bt"><button id="rx">Keep looking</button><button class="p" id="rc">Copy for the chat</button></div></dialog>
+<div id="load"><h1>Cinderhold</h1><p>Opening the armory</p><div><i></i></div></div>
+<script type="module" src="app.js"></script></body></html>

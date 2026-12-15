@@ -1,0 +1,22 @@
+from duel import run
+from PIL import Image
+def f(pg,shot):
+  N=[];J=lambda c:pg.evaluate(c)
+  def s(n):J('__d.drawTrail();0');shot(f'q{len(N)}.png');N.append(n)
+  J('__d.S.seen=1;__d.show(true);__d.start();__d.step(400);__d.G.t=99')
+  def cut(d,pre):J('(()=>{%s;__d.openUp("reL",9);__d.step(40);__d.G.busy=0;__d.swipe("%s");let i=0;while(__d.G.land&&i++<40)__d.step(1)})()'%(pre,d))
+  cut('L','__d.G.bhp=1480')
+  for k in(25,55,50,40,60,70):J(f'__d.step({k})');s('arm')
+  J('(()=>{let i=0;while((__d.G.st!="idle"||__d.sh)&&i++<900)__d.step(1);__d.G.t=99;__d.step(30)})()');s('after')
+  cut('R','__d.G.bhp=755')
+  for k in(30,60,60,110):J(f'__d.step({k})');s('helm')
+  J('(()=>{let i=0;while((__d.G.st!="idle"||__d.sh)&&i++<900)__d.step(1);__d.G.t=99;__d.step(30)})()')
+  cut('D','__d.G.bhp=1');J('__d.step(150);__d.finish();(()=>{let i=0;while(!__d.sh&&i++<300)__d.step(1)})()');J('__d.step(50)');s('stab')
+  J('(()=>{let i=0;while(__d.sh&&i++<300)__d.step(1);__d.step(60)})()');s('wind')
+  J('(()=>{let i=0;while(!__d.sh&&i++<300)__d.step(1)})()')
+  for k in(30,60,60,50,50,70,90,50):J(f'__d.step({k})');s('head')
+  print(J('(()=>{let i=0;while(__d.mode!="end"&&i++<600)__d.step(1);return [__d.mode,i]})()'))
+  o=Image.new('RGB',(390*7,800*3))
+  for i in range(len(N)):o.paste(Image.open(f'q{i}.png').convert('RGB'),(i%7*390,i//7*800))
+  o.resize((1911,1680)).save('v.png');print(len(N))
+run(f)

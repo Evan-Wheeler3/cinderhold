@@ -1,0 +1,68 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Cinderhold</title>
+<meta name="claude:search" content="A 3D sword dueling action game for phones, played by swiping. Fight one enemy at a time across endless castle gates, parry, dodge and block, collect gold, then buy and upgrade weapons and armor, spend skill points and customize your knight. Endless-run fantasy duel RPG.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@500;700;800&family=Marcellus&display=swap">
+<style>
+:root{color-scheme:dark;--ink:#f1e8d6;--dim:#b3aa98;--bg:#101c1d;--p:#16282aee;--ln:#ffffff1f;--ac:#e5502f;--go:#f2c462;--hd:Marcellus,Georgia,serif}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:500 16px/1.35 "Alegreya Sans",system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none;overscroll-behavior:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}button:focus-visible{outline:2px solid var(--go);outline-offset:2px}
+#gl,#trail{position:fixed;inset:0;width:100%;height:100%;display:block}#trail,#nums,#vig,#fade,#title,#msg,#hint,#tele,#loot{pointer-events:none}
+#nums,#vig,#fade{position:fixed;inset:0}#vig{box-shadow:inset 0 0 130px 30px #c21f0a;opacity:0;transition:opacity .25s}#vig.on{opacity:.9;transition:none}#fade{background:#080d0d;opacity:0;transition:opacity .4s}#fade.on{opacity:1}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<canvas id="gl"></canvas><canvas id="trail"></canvas><div id="vig"></div><div id="nums"></div>
+<style>
+#load{position:fixed;inset:0;background:var(--bg);display:grid;place-content:center;justify-items:center;gap:18px;z-index:9;text-align:center;padding:24px}#load h1{font:400 46px/1 var(--hd);margin:0}#load p{margin:0;color:var(--dim)}#load div{width:220px;height:4px;background:var(--ln)}#load i{display:block;height:100%;width:0;background:var(--ac);transition:width .2s}
+.num{position:absolute;transform:translate(-50%,0);font:800 27px/1 "Alegreya Sans",sans-serif;text-shadow:0 2px 5px #000b;animation:nu .9s ease-out forwards}.num.crit{font-size:42px;color:#ffdf94}.num.bad{color:#ff7a5c;font-size:32px}.num.soft{font-size:20px;color:#d7d2c4}.num.gold{color:var(--go)}@keyframes nu{0%{opacity:0;transform:translate(-50%,14px) scale(.6)}14%{opacity:1;transform:translate(-50%,0) scale(1.12)}100%{opacity:0;transform:translate(-50%,-64px)}}
+#hud>*{position:fixed}.bar{height:9px;background:#0009;overflow:hidden;position:relative}.bar i,.bar u{position:absolute;inset:0 auto 0 0}.bar u{background:#ffe3b0;transition:width .7s .15s}.bar i{background:var(--ac)}
+#foebar{top:12px;left:64px;right:16px;max-width:560px;margin:auto;opacity:0;transition:opacity .4s}#foebar.on{opacity:1}#foebar div:first-child{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:5px;text-shadow:0 1px 4px #000}#fname{font:400 19px/1.1 var(--hd)}#gate{font-size:15px}#fpo{height:4px;margin-top:3px}#fpo i{background:#e9e3d2}
+#bPause{top:8px;left:10px;width:44px;height:44px;display:grid;place-items:center;filter:drop-shadow(0 1px 3px #000)}
+#purse{top:62px;right:16px;color:var(--go);font-weight:800;font-size:19px;text-shadow:0 1px 4px #000}
+#me{left:50%;transform:translateX(-50%);bottom:118px;width:min(58vw,300px)}#me .bar span{position:absolute;inset:0;text-align:center;font:700 12px/13px "Alegreya Sans",sans-serif;text-shadow:0 1px 2px #000}#hp{height:13px}#hp i{background:#57a05a}#sh{height:5px;margin-top:3px}#sh i{background:#b8cdd4}
+.rb{width:74px;height:74px;border-radius:50%;background:#0d1a1bb0;border:2px solid #ffffff42;display:grid;place-items:center;touch-action:none}.rb:active,.rb.dn{background:#f1e8d6;color:#101c1d}
+#bL{left:18px;bottom:26px}#bR{right:18px;bottom:26px}#bBlk{left:50%;margin-left:-40px;width:80px;height:80px;bottom:24px}
+.pw{width:58px;height:58px;bottom:118px;background:conic-gradient(var(--c) calc(var(--k)*360deg),#0009 0);border:0;opacity:.75}.pw::before{content:"";position:absolute;inset:5px;border-radius:50%;background:#101c1d}.pw svg{position:relative}.pw.rdy{opacity:1;animation:pl 1s infinite alternate}@keyframes pl{to{box-shadow:0 0 24px 5px var(--c)}}#bSup{left:22px;--c:#f2c462}#bMag{right:22px;--c:#ff7a4c}
+svg{width:34px;height:34px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#title{top:24%;left:0;right:0;text-align:center;opacity:0;transition:opacity .6s;text-shadow:0 2px 14px #000}#title.on{opacity:1}#place{font:400 32px/1.1 var(--hd);padding:0 20px}
+#msg{top:21%;left:0;right:0;text-align:center;font:400 36px/1.05 var(--hd);opacity:0;transition:opacity .25s;text-shadow:0 2px 12px #000}#msg.on{opacity:1;transition:none}#msg.good{color:#ffe1a6}#msg.combo{color:#ffb98c}#msg.bad{color:#ff8468}
+#hint{left:50%;transform:translateX(-50%);bottom:198px;width:max-content;max-width:88vw;background:#101c1de6;padding:9px 16px;font-weight:700;font-size:17px;text-align:center;opacity:0;transition:opacity .2s}#hint.on{opacity:1}
+#tele{left:0;top:0;width:0;height:0;opacity:0}#tele.on{opacity:1}#tele .ring,#tele .ar{position:absolute;left:-58px;top:-58px;width:116px;height:116px}#tele .ring{border-radius:50%;border:3px solid #fff8}#tele .ar svg{width:116px;height:116px;stroke:#fff;stroke-width:3;filter:drop-shadow(0 2px 5px #000a)}#tele.now .ring{border-color:var(--go)}#tele.now .ar svg{stroke:var(--go)}#tele.red .ar{display:none}#tele.red .ring{border:6px solid #ff3a1c;box-shadow:0 0 26px #ff3a1c,inset 0 0 26px #ff3a1c}
+#loot{left:0;right:0;top:27%;display:grid;gap:5px;justify-items:center;font-size:20px;opacity:0;transition:opacity .3s;text-shadow:0 1px 7px #000;text-align:center;padding:0 16px}#loot.on{opacity:1}#loot .g{font:400 36px/1.1 var(--hd);color:var(--go)}#loot .it{color:#ffb98c;font-size:23px}
+</style>
+<div id="hud" hidden>
+<div id="foebar"><div><span id="fname"></span><span id="gate"></span></div><div class="bar" id="fhp"><u></u><i></i></div><div class="bar" id="fpo"><i></i></div></div>
+<button id="bPause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button><div id="purse"><span id="gold"></span> gold</div>
+<div id="title"><div id="place"></div></div><div id="msg" role="status"></div><div id="loot"></div>
+<div id="tele"><div class="ring"></div><div class="ar"><svg viewBox="0 0 48 48"><path d="M24 38V11M13 21l11-11 11 11"/></svg></div></div>
+<div id="hint"></div>
+<div id="me"><div class="bar" id="hp"><i></i><span></span></div><div class="bar" id="sh"><i></i></div></div>
+<button class="rb pw" id="bSup" aria-label="Judgement: break the enemy's guard"><svg viewBox="0 0 24 24"><path d="M12 3l2.4 6.6L21 12l-6.600 2.400L12 21l-2.400-6.600L3 12l6.600-2.400z"/></svg></button>
+<button class="rb pw" id="bMag" aria-label="Cast ring spell"><svg viewBox="0 0 24 24"><path d="M12 3c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 1-3-1-6 1-10z"/></svg></button>
+<button class="rb" id="bL" aria-label="Dodge left"><svg viewBox="0 0 24 24"><path d="M14 5l-7 7 7 7M20 8l-4 4 4 4"/></svg></button>
+<button class="rb" id="bBlk" aria-label="Hold to block"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v5c0 5-3 8-8 10-5-2-8-5-8-10V6z"/></svg></button>
+<button class="rb" id="bR" aria-label="Dodge right"><svg viewBox="0 0 24 24"><path d="M10 5l7 7-7 7M4 8l4 4-4 4"/></svg></button>
+</div>
+<style>
+#hub .top{position:fixed;top:12px;left:16px;right:16px;display:flex;justify-content:space-between;align-items:flex-start;text-shadow:0 1px 8px #0009;pointer-events:none}#hub h1{font:400 33px/1 var(--hd);margin:0 0 5px}#hLvl{font-weight:700}#hub .xp{width:120px;height:4px;background:#0007;margin-top:4px}#hXp{display:block;height:100%;background:var(--ink)}#hGold{font:800 25px/1 "Alegreya Sans",sans-serif;color:var(--go)}#hub .top>div:last-child{text-align:right}#snd{pointer-events:auto;min-height:44px;color:var(--ink);font-size:15px}
+.panel{position:fixed;background:var(--p)}#pan{left:0;right:0;bottom:0;height:53%;display:flex;flex-direction:column}
+#sum{display:grid;grid-template-columns:repeat(4,1fr);padding:9px 8px 5px;text-align:center}#sum b{display:block;font-size:21px;line-height:1.1}#sum span{font-size:14px;color:var(--dim)}
+.scr{overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y;overscroll-behavior:contain}
+#tabs{display:flex;flex:none;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--ln);padding:0 6px}#tabs button{flex:none;height:44px;padding:0 12px;color:var(--dim);font-weight:700;border-bottom:3px solid transparent}#tabs .on{color:var(--ink);border-color:var(--ac)}#tabs em{font-style:normal;background:var(--ac);color:#fff;border-radius:9px;padding:0 6px;margin-left:5px;font-size:13px}
+#list{flex:1;padding:2px 16px 12px}.item{border-bottom:1px solid var(--ln)}.item .hd,.row{width:100%;min-height:54px;display:flex;align-items:center;gap:12px;text-align:left}.hd>div,.row>div{flex:1}.item b,.row b{display:block;font-size:18px;line-height:1.15}.item span,.row span{font-size:14px;color:var(--dim)}.item strong,.row strong{font-size:21px;text-align:right;line-height:1}.item small{display:block;font:500 13px/1.3 "Alegreya Sans",sans-serif;color:var(--dim)}.item.no b{color:#cfc6b3}.item.no small{color:var(--go)}.item.on b{color:#ffb98c}
+.more{padding:0 0 12px}.more p{margin:0 0 4px;font-size:15px;color:var(--dim)}.more .lit{color:#bfe0a0}.mast{height:18px;background:#0005;position:relative;margin:7px 0}.mast i{position:absolute;inset:0 auto 0 0;background:#5d7f86}.mast span{position:absolute;inset:0;font:700 13px/18px "Alegreya Sans",sans-serif;color:var(--ink);text-align:center}
+.acts{display:flex;gap:8px;margin-top:8px}.acts button,.btn{flex:1;min-height:46px;padding:4px 10px;background:#ffffff1c;font-weight:700;line-height:1.15}.acts .pri,.btn.pri{background:var(--ac);color:#fff}button:disabled{opacity:.42}
+.row{border-bottom:1px solid var(--ln)}.sm{width:46px;height:44px;background:var(--ac);font-size:26px;line-height:1}.ars{letter-spacing:2px;color:var(--go)}.note{margin:9px 0;font-size:15px;color:var(--dim)}#list h3{font:400 19px/1 var(--hd);margin:15px 0 8px}
+.sws{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:4px}.sw{min-height:46px;padding:4px 12px 4px 6px;background:#ffffff12;display:flex;align-items:center;gap:8px;font-size:15px;border:2px solid transparent}.sw i{width:30px;height:30px;background:var(--c)}.sw.on{border-color:var(--ink)}.sw small{color:var(--go);font-size:13px}.sw.tx{padding:4px 14px}
+#foot{flex:none;padding:8px 16px 14px;border-top:1px solid var(--ln)}#starts{display:flex;align-items:center;gap:6px;font-size:15px;color:var(--dim)}#starts button{min-width:46px;height:44px;font-weight:700;color:var(--ink)}#starts .on{background:#ffffff26}#go{width:100%;min-height:54px;background:var(--ac);color:#fff;font:400 23px/1 var(--hd)}#best{text-align:center;font-size:14px;color:var(--dim);margin-top:6px}
+#end .panel,#pause .panel{left:50%;top:50%;transform:translate(-50%,-50%);width:min(90vw,400px);padding:26px 22px;text-align:center}#end h2,#pause h2{font:400 33px/1.1 var(--hd);margin:0 0 16px}#endstats{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}#endstats b{display:block;font-size:28px;line-height:1}#endstats span,#endloot{color:var(--dim)}.btn{width:100%;min-height:52px;margin-top:10px;display:block;font-size:18px}
+#toast{position:fixed;left:50%;bottom:54%;transform:translateX(-50%);background:#101c1d;padding:8px 14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:5}#toast.on{opacity:1}#pause{position:fixed;inset:0;background:#080d0da0}
+@media(orientation:landscape){#pan{left:auto;top:0;height:100%;width:min(46vw,480px)}#hub .top{right:calc(min(46vw,480px) + 16px)}#me{bottom:22px;width:min(30vw,280px);left:calc(50% + 60px)}#bBlk{left:auto;right:112px;margin:0;bottom:22px;width:70px;height:70px}.pw{bottom:116px}#hint{bottom:70px}#sum{padding:5px}#sum b{font-size:18px}#best{display:none}#go{min-height:46px}#foot{padding:6px 14px 8px}}
+</style>
+<div id="hub" hidden><div class="top"><div><h1>Cinderhold</h1><span id="hLvl"></span><div class="xp"><i id="hXp"></i></div></div><div><div id="hGold"></div>gold<br><button id="snd">Sound on</button></div></div>
+<div class="panel" id="pan"><div id="sum"></div><div id="tabs" class="scr"></div><div id="list" class="scr"></div><div id="foot"><div id="starts"></div><button id="go">Begin the run</button><div id="best"></div></div></div></div>
+<div id="end" hidden><div class="panel"><h2></h2><div id="endstats"></div><div id="endloot"></div><button class="btn pri" id="toHub">To the armory</button><button class="btn" id="again">Run again</button></div></div>
+<div id="pause" hidden><div class="panel"><h2>Paused</h2><button class="btn pri" id="resume">Resume</button><button class="btn" id="quit">End this run</button></div></div>
+<div id="toast" role="status"></div><div id="fade"></div>
+<div id="load"><h1>Cinderhold</h1><p>Lighting the gates</p><div><i></i></div></div>
+<script type="module" src="game.js"></script></body></html>

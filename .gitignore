@@ -1,0 +1,11 @@
+node_modules/
+vendor/
+__pycache__/
+raw/
+snd/
+pub/gl_t.js
+*.npz
+*.log
+/*.png
+.DS_Store
+.env
