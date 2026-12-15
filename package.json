@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "npm run build:duel && npm run build:armory && npm run build:v1",
-    "build:duel": "esbuild src/fight.js --bundle --minify --keep-names --format=esm --outfile=duel/fight.js --log-level=warning",
+    "build:duel": "esbuild src/fight.js --bundle --minify --keep-names --format=esm --outfile=duel/fight.js --log-level=warning && node gen/site.mjs",
     "build:armory": "esbuild src/app.js --bundle --minify --format=esm --outfile=pub/app.js --log-level=warning",
     "build:v1": "esbuild v1/src/main.js --bundle --minify --format=esm --outfile=v1/pub/game.js --log-level=warning",
     "build:poses": "esbuild src/gl.js --bundle --format=esm --outfile=pub/gl_t.js --log-level=warning",
