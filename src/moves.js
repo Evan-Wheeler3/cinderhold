@@ -1956,3 +1956,78 @@ export const BO = {
     { hold: 1 },
   ),
 };
+// ---- walking: an analytic gait, sampled densely so the loop has no seam.
+// stance feet slide back at exactly the ground speed, so the world can be moved under the hero without skating
+export function gait(o = {}) {
+  const T = o.T ?? 1.0, // seconds per full cycle (two steps)
+    L = o.L ?? 0.66, // how far a planted foot travels back relative to the hips
+    B = o.B ?? 0.6, // share of the cycle a foot is planted
+    lift = o.lift ?? 0.085,
+    N = 32;
+  const TAU = Math.PI * 2,
+    ss = x => x * x * (3 - 2 * x),
+    cl = (v, a, b) => Math.max(a, Math.min(b, v));
+  // one foot at phase f in [0,1): returns [z, y, pitch]
+  const foot = f => {
+    f = ((f % 1) + 1) % 1;
+    const z0 = L * 0.47,
+      z1 = -L * 0.53;
+    if (f < B) {
+      const u = f / B,
+        z = z0 + (z1 - z0) * u,
+        heel = ss(cl((u - 0.72) / 0.28, 0, 1)),
+        strike = 1 - ss(cl(u / 0.16, 0, 1));
+      return [z, 0.077 + heel * 0.05, -11 * strike + 30 * heel];
+    }
+    const u = (f - B) / (1 - B),
+      e = ss(ss(u) * 0.75 + u * 0.25);
+    return [
+      z1 + (z0 - z1) * e,
+      0.077 + 0.05 * (1 - ss(cl(u / 0.3, 0, 1))) + lift * Math.sin(Math.PI * Math.min(1, u * 1.1)) ** 1.4,
+      30 * (1 - ss(cl(u / 0.45, 0, 1))) - 12 * ss(cl((u - 0.55) / 0.45, 0, 1)),
+    ];
+  };
+  const pose = t => {
+    const f = t / T,
+      [lz, ly, lpch] = foot(f),
+      [rz, ry, rpch] = foot(f + 0.5),
+      mid = B / 2, // left mid-stance
+      c2 = Math.cos(TAU * 2 * (f - mid)),
+      c1 = Math.cos(TAU * (f - mid)),
+      sL = Math.sin(TAU * f + 0.4); // + when the left leg leads
+    return {
+      root: [0.022 * c1, -0.058 + 0.024 * c2, 0.012 * c2],
+      pel: [2 + 1.5 * c2, -7 * sL, -3 * c1],
+      spi: [3, 3 * sL, 1.2 * c1],
+      che: [2, 6 * sL - 2, 1.5 * c1],
+      nec: [0, -1.5 * sL, 0],
+      hea: [1 - 1.2 * c2, 1.5 * sL + 2, -1.5 * c1],
+      lf: [0.115, ly, lz],
+      lfp: [0.18, 0, 1],
+      lt: [lpch, 7, 0],
+      rf: [-0.125, ry, rz],
+      rfp: [-0.18, 0, 1],
+      rt: [rpch, -9, 0],
+      // sword carried low, swinging against the right leg
+      rh: [-0.4, 0.93 + 0.012 * c2, 0.12 + 0.1 * sL],
+      rp: [-0.7, -0.35, -0.7],
+      d: [-0.24, -0.62, 0.74 + 0.14 * sL],
+      lh: [0.41, 0.99 + 0.01 * c2, 0.12 - 0.05 * sL],
+      lp: [0.8, -0.25, -0.75],
+      n: [1, 0.1, 0.28],
+    };
+  };
+  const at = t => pack(pose(t)),
+    K = [];
+  for (let i = 0; i <= N; i++) {
+    const t = (i / N) * T,
+      p = at(t),
+      a = at(t - 1e-3),
+      b = at(t + 1e-3),
+      m = new Float32Array(p.length);
+    for (let j = 0; j < p.length; j++) m[j] = (b[j] - a[j]) / 2e-3;
+    K.push({ t, p, m });
+  }
+  return { K, len: T, loop: 1, speed: L / (B * T) };
+}
+PL.walk = gait();

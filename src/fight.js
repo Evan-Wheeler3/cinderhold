@@ -5,7 +5,8 @@ import { Magic, RINGS, EL } from './magic.js';
 import { audio, sfx, log } from './snd2.js';
 import { Body, sample, NP, OF, fatGrip } from './body.js';
 import { PL, BO } from './moves.js';
-import { Hall, env } from './hall.js';
+import { env } from './hall.js';
+import { World } from './world.js';
 import { Gore, split, freeze, stump, loadFace } from './gore.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -110,7 +111,20 @@ rimB.position.set(3.6, 2.4, 5);
 const hemi = new T.HemisphereLight('#9fb2b4', '#33281f', 0.95);
 sc.add(key, key.target, rimA, rimB, hemi);
 // ---------- bodies
-let hall, hero, boss, mag, tex0, rig;
+let hall, world, hero, boss, mag, tex0, rig;
+// the boss, his blood and what is cut from him live on a stage: the frame of the fight he belongs to.
+// it is the identity while you duel; on the road it stays with the fallen, or waits at the next fight
+const stage = new T.Group();
+stage.matrixAutoUpdate = false;
+sc.add(stage);
+let stageLeg = null,
+  won = false,
+  swapped = true,
+  rose = false,
+  fast = false,
+  turn = 0,
+  lastH = 0,
+  here = null;
 const cache = new Map(),
   packs = {};
 const J = n =>
@@ -540,7 +554,7 @@ function num(p, t, c = '') {
   $('#nums').append(e);
   setTimeout(() => e.remove(), 900);
 }
-function reset() {
+function reset(keep) {
   G = {
     hp: HMAX,
     g: GMAX,
@@ -577,8 +591,10 @@ function reset() {
     f.add.forEach(v => v.set(0, 0, 0));
     f.av.forEach(v => v.set(0, 0, 0));
   }
-  hero.play('guard', { fade: 0 });
-  boss.play('guard', { fade: 0 });
+  if (!keep) {
+    hero.play('guard', { fade: 0 });
+    boss.play('guard', { fade: 0 });
+  }
   ignite(false);
   hall.heat = 0;
   heatT = 0;
@@ -842,9 +858,77 @@ function hud() {
 function show(id) {
   for (const s of ['hud', 'menu', 'end']) $('#' + s).hidden = s !== id;
 }
+// a fresh boss kneels at the fight of this leg
+function wait(leg) {
+  stageLeg = leg;
+  whole();
+  boss.root.position.set(0, 0, DIST);
+  boss.add.forEach(v => v.set(0, 0, 0));
+  boss.av.forEach(v => v.set(0, 0, 0));
+  ignite(false);
+  boss.play('kneel', { fade: 0, at: BO.kneel.len });
+  placeStage();
+  boss.anim(1 / 60);
+  boss.root.updateMatrixWorld(true);
+  boss.cape.reset();
+  $('#name p').textContent = leg.title || 'The Hollow Crown';
+}
+function placeStage() {
+  if (!stageLeg) return;
+  world.frame(stageLeg, stage.matrix);
+  stage.matrixWorldNeedsUpdate = true;
+  stage.updateMatrixWorld(true);
+}
+// set out along the road to the next duel
+function walk() {
+  if (world.u >= world.cur.len - 0.01) {
+    world.leg++;
+    world.u = Math.max(0, hero.root.position.z);
+    world.ensure();
+  }
+  hero.root.position.set(0, 0, 0);
+  world.place();
+  placeStage();
+  mode = 'walk';
+  tm = 0;
+  won = false;
+  G = null;
+  show('hud');
+  $('#hud').classList.add('cine');
+  hint('');
+  msg('', '', 1);
+  hero.play('walk', { fade: 0.45, speed: 0.01 });
+  swapped = stageLeg === world.cur;
+  rose = false;
+  gore.em = [];
+  for (const q of gore.sn) q.o.removeFromParent();
+  gore.sn = [];
+  sfx.drone(0);
+}
+function arrive() {
+  const L = world.cur;
+  world.u = L.len;
+  world.place();
+  placeStage();
+  save();
+  reset(true);
+  mode = 'intro';
+  tm = 0.5;
+  hero.play('guard', { fade: 0.5 });
+  if (boss.n === 'kneel') boss.play('rise', { fade: 0.2 });
+  $('#hud').classList.add('cine');
+  $('#name').className = '';
+  sfx.drone(4);
+}
 function start() {
   save();
   show('hud');
+  const L = world.cur;
+  if (stageLeg !== L) wait(L);
+  world.u = L.len;
+  world.place();
+  placeStage();
+  won = false;
   reset();
   mode = 'intro';
   tm = 0;
@@ -1357,12 +1441,16 @@ function end(win) {
   ]
     .map(([a, b]) => `<div><b>${b}</b><span>${a}</span></div>`)
     .join('');
-  $('#again').textContent = win ? 'Fight again' : 'Try again';
+  won = !!win;
+  $('#again').textContent = win ? 'Onward' : 'Try again';
 }
 // ---------- step
 let TT = 0;
 function step(raw) {
   let dt = Math.min(raw, 0.05);
+  boss.root.visible = mode !== 'menu';
+  trB.m.visible = mode !== 'menu' && mode !== 'walk';
+  boss.cape.show(mode !== 'menu');
   if (stopT > 0) {
     stopT -= raw;
     dt *= 0.03;
@@ -1541,10 +1629,10 @@ function step(raw) {
   hero.cape.update(dt);
   boss.cape.update(dt);
   hall.heat = lerp(hall.heat, heatT, 1 - Math.exp(-raw * 1.4));
-  hall.update(dt);
+  if (mode === 'walk') roam(dt);
+  placeStage();
+  hall.update(dt, cam);
   shared.glow.value = 0.9 + 0.25 * Math.sin(TT * 2.4);
-  key.color.set('#ffe0bf').lerp(new T.Color('#ff9a60'), hall.heat * 0.6);
-  rimA.color.set('#bfe0e6').lerp(new T.Color('#ff6a30'), hall.heat * 0.8);
   mag.update(dt);
   stepSparks(dt);
   gore.on = !!S.gore;
@@ -1568,6 +1656,7 @@ function step(raw) {
       f.s.visible = f.l > 0;
     }
   camera(raw);
+  world.sky.position.copy(cam.position);
   tele();
   grade.uniforms.t.value = TT % 7;
   hurtV *= Math.exp(-raw * 3.2);
@@ -1582,6 +1671,41 @@ function step(raw) {
   grade.uniforms.h.value = Math.max(hurtV, low ? 0.28 + 0.12 * Math.sin(TT * 6) : 0);
   grade.uniforms.f.value = mag.flash * 0.16;
   grade.uniforms.z.value = Math.max(0, zoomB - 0.32) * 0.85;
+}
+const WALK = PL.walk.speed;
+function roam(dt) {
+  const L = world.cur,
+    left = L.len - world.u,
+    k0 = sm(cl(tm / 0.9, 0, 1)),
+    k1 = Math.min(1, Math.sqrt(Math.max(0, left) / 1.6)),
+    sp = Math.max(0.14, k0 * k1) * (fast && left > 3 ? 1.45 : 1);
+  hero.sp = lerp(hero.sp, sp, 1 - Math.exp(-dt * 8));
+  world.u = Math.min(L.len, world.u + WALK * hero.sp * dt);
+  world.place();
+  let dh = world.hh - lastH;
+  dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+  lastH = world.hh;
+  turn = lerp(turn, cl(dh / Math.max(dt, 1e-3), -1.2, 1.2), 1 - Math.exp(-dt * 3));
+  // the fallen are left behind; once out of sight he waits again, further on
+  if (!swapped) {
+    const c = V(0, 0, DIST).applyMatrix4(stage.matrix);
+    if ((c.length() > 16 && c.z < -1) || left < 26) {
+      swapped = true;
+      wait(L);
+    }
+  }
+  if (swapped && !rose && left < 4.6) {
+    rose = true;
+    boss.play('rise', { fade: 0.25 });
+    sfx.armor();
+  }
+  // name the places you walk into
+  const z = world.zones.find(z => z.near < 0.01);
+  if (z && z !== here) {
+    here = z;
+    if (tm > 0.5) msg(z.name, 'place', 2600);
+  }
+  if (left <= 0.002) arrive();
 }
 function think(dt) {
   if (G.land && hero.n === G.land && hero.t >= PL[G.land].hit) land(G.land);
@@ -1731,6 +1855,33 @@ function camera(dt) {
       dT.set(lerp(0, -0.05, q), lerp(1.75, 1.35, q), DIST - 0.2);
       f = port ? 50 : 40;
       k = 5;
+    } else if (mode === 'walk') {
+      const L = world.cur,
+        left = L.len - world.u;
+      // leaving a duel the camera swings wide round the hero rather than through him
+      const out = 1 - sm(cl(tm / 1.8, 0, 1));
+      dP.set(-0.62 - turn * 0.6 - out * 1.6, 1.8 + out * 0.5, -2.6 + out * 1.2);
+      dT.set(0.08 + turn * 1.8, 1.34, 3.2);
+      f = port ? 58 : 46;
+      k = 2.2;
+      // set cameras the hero walks past
+      for (const z of world.zones)
+        for (const c of z.cams) {
+          const p = world.toHero(c.w),
+            d = Math.hypot(p.x, p.z);
+          if (d < c.r) {
+            const q = sm(1 - d / c.r);
+            dP.lerp(p, q);
+            dT.lerp(V(0, 1.15, 0.6), q);
+          }
+        }
+      // and the next duel comes into view
+      if (swapped && left < 11) {
+        const q = sm(cl((11 - left) / 8, 0, 1));
+        dP.lerp(V(2.15, 1.15, -1.7 + q * 0.6), q);
+        dT.lerp(V(0, 1.75, left + DIST), q);
+        f = lerp(f, port ? 52 : 40, q);
+      }
     } else if (mode === 'kill') {
       const q = sm(cl(tm / 3.6, 0, 1));
       dP.set(lerp(-2.3, -2.2, q), lerp(1.15, 1.3, q), lerp(0.6, -0.25, q));
@@ -1818,7 +1969,7 @@ function camera(dt) {
   hero.root.visible = !(sh0 && mode === 'fight');
   cam.fov = cf;
   cam.updateProjectionMatrix();
-  mag.pts.material.uniforms.h.value = (H * dpr) / (2 * Math.tan((cam.fov * Math.PI) / 360));
+  mag.pts.material.uniforms.h.value = world.fx.u.sc.value = (H * dpr) / (2 * Math.tan((cam.fov * Math.PI) / 360));
 }
 // one sword-stroke of light. it runs along the cut you should make and arrives as the blade glints: that is the moment
 const cue = { a: 0, on: 0, p: 0 };
@@ -1974,6 +2125,7 @@ addEventListener(
       begin();
       return;
     }
+    if (mode === 'walk') fast = true;
     pt = { x: e.clientX, y: e.clientY, id: e.pointerId, last: null };
     tps = [[e.clientX, e.clientY, performance.now()]];
   },
@@ -2001,6 +2153,7 @@ addEventListener(
 for (const n of ['pointerup', 'pointercancel'])
   addEventListener(n, e => {
     if (pt && e.pointerId === pt.id) pt = null;
+    fast = false;
   });
 document.addEventListener(
   'touchmove',
@@ -2106,11 +2259,11 @@ $('#quit').onclick = () => {
   pause(false);
   menu();
 };
-$('#again').onclick = () => start();
+$('#again').onclick = () => (won ? walk() : start());
 $('#toMenu').onclick = () => menu();
 $('#go').onclick = () => {
   audio.start();
-  start();
+  won || stageLeg !== world.cur || world.u < world.cur.len - 0.01 ? walk() : start();
 };
 const tg = () => {
   for (const b of document.querySelectorAll('[data-o=gore]')) b.textContent = S.gore ? 'Blood on' : 'Blood off';
@@ -2136,7 +2289,7 @@ const nm = (c, i) => (c === 'cape' ? CAPES[i].n : c === 'ring' ? RINGS[i].n : ID
 function menu() {
   mode = 'menu';
   G = null;
-  whole();
+  won || whole();
   show('menu');
   $('#hud').classList.remove('cine');
   boss.root.visible = false;
@@ -2207,9 +2360,6 @@ function frame(n) {
   const raw = (n - last) / 1000;
   last = n;
   if (!paused) {
-    boss.root.visible = mode !== 'menu';
-    trB.m.visible = mode !== 'menu';
-    boss.cape.show(mode !== 'menu');
     step(Math.min(0.05, raw || 0.016));
     render();
   }
@@ -2304,6 +2454,10 @@ window.__d = {
   },
   gear,
   cam,
+  walk,
+  get world() {
+    return world;
+  },
   show(v) {
     boss.root.visible = v;
     boss.cape.show(v);
@@ -2317,11 +2471,12 @@ window.__d = {
     const bar = v => ($('#load i').style.width = v + '%');
     [rig, IDX, tex0] = await Promise.all([J('rig'), J('index'), loadTex()]);
     bar(30);
-    hall = new Hall(sc);
+    hall = world = new World(sc, { key, rimA, rimB, hemi, gl });
     hero = new Fighter(rig, 1, PL, 0);
     boss = new Fighter(rig, 1.22, BO, Math.PI);
+    stage.add(boss.root);
     hero.len = boss.len = 1;
-    hero.foot = () => mode === 'fight' && sfx.step(0.22);
+    hero.foot = () => (mode === 'fight' || mode === 'walk') && sfx.step(mode === 'walk' ? 0.16 : 0.22);
     boss.foot = () => mode !== 'menu' && (sfx.step(0.5), (shake = Math.max(shake, 0.1)));
     mag = new Magic(sc, sfx);
     mag.z = 0.62;
@@ -2339,7 +2494,7 @@ window.__d = {
       o.renderOrder = -5;
       f.prox = o;
     }
-    gore = new Gore(sc, sfx);
+    gore = new Gore(stage, sfx);
     hero.on.head = hero.skin(await unpack(hd), forge(hd, { ex: 8, skin: 1 }));
     hero.solve(hero.p);
     boss.solve(boss.p);
@@ -2367,6 +2522,7 @@ window.__d = {
     audio.mute(!S.snd);
     tg();
     await prep();
+    wait(world.cur);
     K.face.visible = K.st.visible = K.nk.visible = true;
     gl.setRenderTarget(rt);
     gl.compile(sc, cam);
