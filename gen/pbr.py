@@ -5,7 +5,7 @@
 import io, json, sys, urllib.request
 from PIL import Image
 
-N = int(sys.argv[1]) if len(sys.argv) > 1 else 1024
+N = int(sys.argv[1]) if len(sys.argv) > 1 else 768
 # slot order matches the set-piece slots in src/world.js:
 # 0 iron, 1 floor stone, 2 wood, 3 cloth/wax, 4 dark stone, 5 wall stone, 6 earth/bone
 SETS = ['rusty_metal_02', 'rock_tile_floor', 'old_planks_02', 'rough_linen', 'rock_wall_08', 'medieval_blocks_03', 'rock_ground']
@@ -42,6 +42,6 @@ for i, s in enumerate(SETS):
     A.paste(a, (0, i * N))
     B.paste(Image.merge('RGBA', (nr, ng, ao, h)), (0, i * N))
     print(s, 'ok')
-A.save(OUT + 'env_a.webp', quality=88, method=4)
-B.save(OUT + 'env_n.webp', quality=92, method=4)
+A.save(OUT + 'env_a.webp', quality=80, method=6)
+B.save(OUT + 'env_n.webp', quality=84, method=6)
 print('wrote', OUT + 'env_a.webp', OUT + 'env_n.webp')
