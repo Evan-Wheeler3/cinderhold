@@ -58,6 +58,7 @@ export function fresh(S) {
     deep: 0, // how far the current run has gone
     far: 0, // the furthest any run went
     kills: 0,
+    pot: 1,
   };
   for (const k in d) if (S[k] === undefined) S[k] = d[k];
   if (!S.own) {

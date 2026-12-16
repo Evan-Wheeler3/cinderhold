@@ -993,6 +993,9 @@ function hud() {
   $('#gd i').style.width = cl((G.g / G.gmax) * 100, 0, 100) + '%';
   $('#bhp i').style.width = $('#bhp u').style.width = cl((G.bhp / G.bmax) * 100, 0, 100) + '%';
   $('#bpo i').style.width = cl((G.poise / 8) * 100, 0, 100) + '%';
+  const pt = $('#bPot');
+  pt.dataset.n = S.pot;
+  pt.classList.toggle('off', !S.pot);
   const m = $('#bMag');
   m.style.setProperty('--k', G.mg);
   m.classList.toggle('rdy', G.mg >= 1);
@@ -1529,6 +1532,22 @@ function block(v) {
   hero.play(v ? 'block' : 'guard', { fade: v ? 0.07 : 0.14 });
   v && sfx.armor();
 }
+// a draught: drink it when he gives you room
+function drink() {
+  if (sh0 || mode !== 'fight' || !S.pot || G.busy > 0.2 || G.st === 'wind' || G.hp >= G.hmax) return;
+  if (G.block) block(false);
+  S.pot--;
+  save();
+  G.heal = G.hmax * 0.4;
+  G.busy = 0.6;
+  hero.play('cast', { fade: 0.08, speed: 1.4 });
+  sfx.magic();
+  const p = hero.at('chest');
+  sparks(p, 30, '#8affb0', 3, V(0, 1, 0));
+  flash(p, 1.2, '#7dffa8', 0.3);
+  num(p, '+' + Math.round(G.heal), 'heal');
+  hud();
+}
 function cast() {
   if (sh0 || mode !== 'fight' || G.mg < 1 || G.busy > 0.2 || ['roar'].includes(G.st)) return;
   if (G.block) block(false);
@@ -1665,6 +1684,12 @@ function step(raw) {
     G.time += dt;
     G.busy = Math.max(0, G.busy - dt);
     G.mg = Math.min(1, G.mg + dt * 0.022 * G.H.mg);
+    if (G.heal > 0) {
+      const h = Math.min(G.heal, dt * G.hmax * 0.4);
+      G.heal -= h;
+      G.hp = Math.min(G.hmax, G.hp + h);
+      hud();
+    }
     if (!G.block) G.g = Math.min(G.gmax, G.g + dt * 9 * (G.gmax / 100));
   }
   hero.anim(dt);
@@ -1958,13 +1983,31 @@ function openChest() {
   c.open = 1;
   c.t = 0;
   audio.start();
-  const g = Math.round((40 + 28 * P.foe(S, S.deep).lv) * (0.8 + R() * 0.5));
-  S.gold += g;
+  const p = c.g.getWorldPosition(V()).add(V(0, 0.55, 0)),
+    roll = R();
+  let got;
+  // most chests hold gold; some a draught, now and then a piece of gear you do not have
+  const cap = Math.min(29, 3 + S.far * 2 + S.rb),
+    kinds = ['armor', 'helm', 'sword', 'shield', 'cape', 'ring'],
+    c0 = kinds[Math.floor(R() * kinds.length)],
+    free = [...Array(30).keys()].filter(i => !P.owns(S, c0, i) && P.tier(c0, i) <= cap / 29 + 0.05);
+  if (roll < 0.14 && free.length) {
+    const i = free[Math.floor(R() * free.length)];
+    S.own[c0].push(i);
+    got = 'Found ' + nm(c0, i);
+    msg(got, 'good', 2200);
+  } else if (roll < 0.36 && S.pot < 3) {
+    S.pot++;
+    got = '+1 draught';
+  } else {
+    const g = Math.round((40 + 28 * P.foe(S, S.deep).lv) * (0.8 + R() * 0.5));
+    S.gold += g;
+    got = '+' + g + ' gold';
+  }
   save();
-  const p = c.g.getWorldPosition(V()).add(V(0, 0.55, 0));
   sparks(p, 60, '#ffd070', 5, V(0, 1, 0));
   flash(p, 1.6, '#ffd890', 0.25);
-  num(p, '+' + g + ' gold', 'crit');
+  num(p, got, 'crit');
   sfx.combo();
   sfx.play('perfect', 0.5, 1.4);
   buzz([12, 30, 12]);
@@ -2536,6 +2579,7 @@ dn(
   () => block(false),
 );
 dn('#bMag', cast);
+dn('#bPot', drink);
 addEventListener('keydown', e => {
   if (e.repeat) return;
   const k = e.key.toLowerCase();
@@ -2543,6 +2587,7 @@ addEventListener('keydown', e => {
   if (k === 'd') dodge(1);
   if (k === 's') block(true);
   if (k === 'e') cast();
+  if (k === 'q') drink();
   if (k === 'escape') pause(!paused);
   const a = { arrowup: 'U', arrowdown: 'D', arrowleft: 'L', arrowright: 'R' }[k];
   if (a && G && mode !== 'menu') {
