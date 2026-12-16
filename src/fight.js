@@ -7,6 +7,7 @@ import { Body, sample, NP, OF, fatGrip } from './body.js';
 import { PL, BO } from './moves.js';
 import { env } from './hall.js';
 import { World } from './world.js';
+import * as P from './prog.js';
 import { Gore, split, freeze, stump, loadFace } from './gore.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -20,6 +21,7 @@ const $ = s => document.querySelector(s),
   pick = a => a[Math.floor(R() * a.length)],
   sm = t => t * t * (3 - 2 * t);
 const CAT = [
+  ['hero', 'Hero'],
   ['armor', 'Armor'],
   ['helm', 'Helmets'],
   ['sword', 'Swords'],
@@ -35,7 +37,7 @@ let S = {
   sword: 4,
   shield: 9,
   cape: 5,
-  ring: 12,
+  ring: 0,
   hints: 1,
   snd: 1,
   gore: 1,
@@ -46,6 +48,7 @@ let S = {
 try {
   S = { ...S, ...JSON.parse(localStorage.getItem(KEY) || '{}') };
 } catch (e) {}
+P.fresh(S);
 const save = () => {
   try {
     localStorage.setItem(KEY, JSON.stringify(S));
@@ -555,11 +558,18 @@ function num(p, t, c = '') {
   setTimeout(() => e.remove(), 900);
 }
 function reset(keep) {
+  const Hs = P.hero(S),
+    F = P.foe(S, S.deep);
   G = {
-    hp: HMAX,
-    g: GMAX,
+    H: Hs,
+    F,
+    hmax: Hs.hp,
+    gmax: Hs.sh,
+    bmax: F.hp,
+    hp: Hs.hp,
+    g: Hs.sh,
     mg: 0.35,
-    bhp: BMAX,
+    bhp: F.hp,
     ph: 0,
     poise: 0,
     st: 'intro',
@@ -585,6 +595,8 @@ function reset(keep) {
     time: 0,
     last: null,
   };
+  $('#top b').textContent = 'Oblivion, ' + (stageLeg?.title || 'The Hollow Crown').replace(/^The /, 'the ');
+  $('#lvb').textContent = 'Level ' + F.lv;
   hero.root.position.set(0, 0, 0);
   boss.root.position.set(0, 0, DIST);
   for (const f of [hero, boss]) {
@@ -847,9 +859,9 @@ function ignite(v) {
 }
 function hud() {
   if (!G) return;
-  $('#hp i').style.width = cl((G.hp / HMAX) * 100, 0, 100) + '%';
-  $('#gd i').style.width = cl((G.g / GMAX) * 100, 0, 100) + '%';
-  $('#bhp i').style.width = $('#bhp u').style.width = cl((G.bhp / BMAX) * 100, 0, 100) + '%';
+  $('#hp i').style.width = cl((G.hp / G.hmax) * 100, 0, 100) + '%';
+  $('#gd i').style.width = cl((G.g / G.gmax) * 100, 0, 100) + '%';
+  $('#bhp i').style.width = $('#bhp u').style.width = cl((G.bhp / G.bmax) * 100, 0, 100) + '%';
   $('#bpo i').style.width = cl((G.poise / 8) * 100, 0, 100) + '%';
   const m = $('#bMag');
   m.style.setProperty('--k', G.mg);
@@ -970,7 +982,7 @@ function attack() {
   if (!G.q.length) return;
   const n = G.q.shift(),
     c = BO[n],
-    w = WT[G.ph][G.first && !G.rip ? 0 : 1] * (c.red ? 1.15 : 1) * (S.seen ? 1 : 1.2);
+    w = (WT[G.ph][G.first && !G.rip ? 0 : 1] * (c.red ? 1.15 : 1) * (S.seen ? 1 : 1.2)) / G.F.speed;
   G.first = G.rip = 0;
   G.at = n;
   G.red = !!c.red;
@@ -1063,7 +1075,7 @@ const slow = (t, k) => {
 const mid = () => boss.blade(0.45).lerp(hero.blade(0.6), 0.5);
 function impact() {
   const c = BO[G.at],
-    dm = c.red ? (G.at === 'slam' ? 21 : 18) : 11 + G.ph * 1.25,
+    dm = (c.red ? (G.at === 'slam' ? 21 : 18) : 11 + G.ph * 1.25) * G.F.dmg,
     dir = boss
       .blade(0.8)
       .sub(trB.h[3]?.[2] || boss.blade(0.8))
@@ -1108,7 +1120,7 @@ function impact() {
   }
   if (G.block && G.g > 0 && !c.red) {
     G.def = 'block';
-    G.g -= 24;
+    G.g -= 24 * G.F.dmg;
     G.hp -= dm * 0.08;
     G.poise += 0.45;
     hero.play('blockHit', { fade: 0.03, then: () => G.block && hero.play('block', { fade: 0.05 }) });
@@ -1300,7 +1312,7 @@ function land(d) {
     G.t = Math.max(G.t, 0.42);
     if (G.oh >= CAP[G.ph]) G.t = big ? 0.5 : 0.26;
   }
-  hitB(17 * m * (0.92 + R() * 0.16), at, big || bare ? 'crit' : '');
+  hitB(17 * m * G.H.atk * (0.92 + R() * 0.16), at, big || bare ? 'crit' : '');
 }
 function hitB(d, at, c) {
   if (mode !== 'fight') return;
@@ -1325,7 +1337,7 @@ function hitB(d, at, c) {
     hero.play('guard', { fade: 0.3 });
     return;
   }
-  const ph = G.bhp < BMAX * 0.34 ? 2 : G.bhp < BMAX * 0.67 ? 1 : 0;
+  const ph = G.bhp < G.bmax * 0.34 ? 2 : G.bhp < G.bmax * 0.67 ? 1 : 0;
   if (ph > G.ph) {
     G.ph = ph;
     G.q = [];
@@ -1422,17 +1434,27 @@ function die() {
 function end(win) {
   mode = 'end';
   show('end');
-  const t = Math.round(G.time);
+  const t = Math.round(G.time),
+    lv = G.F.lv;
   if (win) {
     S.wins++;
+    S.kills++;
     S.seen = 1;
     if (!S.best || t < S.best) S.best = t;
   }
+  const r = P.reward(S, { lv, parry: G.parry, perf: G.perf, hits: G.hits }, win),
+    xp0 = S.xp,
+    lv0 = S.lv,
+    out = P.pay(S, r);
+  if (win) {
+    S.deep++;
+    S.far = Math.max(S.far, S.deep);
+  }
   save();
-  $('#end h2').textContent = win ? 'Oblivion falls' : 'You fell';
+  $('#end h2').textContent = win ? 'Victory' : 'You fell';
   $('#sub').textContent = win
-    ? `Won in ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`
-    : `It had ${Math.ceil((G.bhp / BMAX) * 100)}% left`;
+    ? `Won in ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')} · Level ${lv} foe`
+    : `It had ${Math.ceil((G.bhp / G.bmax) * 100)}% left. You rise again at the gate, stronger.`;
   $('#stats').innerHTML = [
     ['Parries', G.parry],
     ['Perfect', G.perf],
@@ -1441,8 +1463,39 @@ function end(win) {
   ]
     .map(([a, b]) => `<div><b>${b}</b><span>${a}</span></div>`)
     .join('');
+  const ms = out.mastered.map(c => `<p class="mst">${nm(c, S[c])} mastered · +1 point</p>`).join('');
+  $('#gain').innerHTML =
+    `<div class="gl"><span>+${r.xp} XP</span><span class="gold">+${r.gold} gold</span></div>` +
+    `<div class="xb"><i style="width:${(xp0 / P.xpNeed(lv0)) * 100}%"></i></div>` +
+    `<p class="lvl">Level <b>${S.lv}</b>${S.lv > lv0 ? ' <em>Level up!</em>' : ''}</p>` +
+    ms +
+    (S.pts ? `<p class="pts">${S.pts} point${S.pts > 1 ? 's' : ''} to spend</p>` : '');
+  const xb = $('#gain .xb i');
+  setTimeout(() => {
+    xb.style.width = (S.lv > lv0 ? 100 : (S.xp / P.xpNeed(S.lv)) * 100) + '%';
+    if (S.lv > lv0)
+      setTimeout(
+        () => (
+          (xb.style.transition = 'none'),
+          (xb.style.width = '0'),
+          setTimeout(() => ((xb.style.transition = ''), (xb.style.width = (S.xp / P.xpNeed(S.lv)) * 100 + '%')), 40)
+        ),
+        900,
+      );
+  }, 250);
   won = !!win;
-  $('#again').textContent = win ? 'Onward' : 'Try again';
+  $('#again').textContent = win ? 'Onward' : 'Rise again';
+  $('#toMenu').textContent = S.pts ? 'Spend points & gear' : 'Change gear';
+}
+// you fell: the run starts over at the gate. what you learned and own stays with you
+function rebirth() {
+  S.rb++;
+  S.deep = 0;
+  save();
+  world.restart();
+  wait(world.cur);
+  won = false;
+  menu();
 }
 // ---------- step
 let TT = 0;
@@ -1469,8 +1522,8 @@ function step(raw) {
   if (G && mode === 'fight') {
     G.time += dt;
     G.busy = Math.max(0, G.busy - dt);
-    G.mg = Math.min(1, G.mg + dt * 0.022);
-    if (!G.block) G.g = Math.min(GMAX, G.g + dt * 9);
+    G.mg = Math.min(1, G.mg + dt * 0.022 * G.H.mg);
+    if (!G.block) G.g = Math.min(G.gmax, G.g + dt * 9 * (G.gmax / 100));
   }
   hero.anim(dt);
   boss.anim(dt);
@@ -1596,7 +1649,7 @@ function step(raw) {
       G.cw = null;
       G.cast = null;
       if (mode === 'fight') {
-        const d = [90, 120, 155, 190, 250][RINGS[S.ring].t];
+        const d = [90, 120, 155, 190, 250][RINGS[S.ring].t] * G.H.mg * (G.bmax / 2200) * 1.4;
         boss.knock(-240, 60, 0, 1.3);
         hitB(d, boss.at('chest', 0.2), 'crit');
         if (mode === 'fight' && G.st !== 'broken' && G.st !== 'roar') {
@@ -2259,10 +2312,11 @@ $('#quit').onclick = () => {
   pause(false);
   menu();
 };
-$('#again').onclick = () => (won ? walk() : start());
-$('#toMenu').onclick = () => menu();
+$('#again').onclick = () => (won ? walk() : rebirth());
+$('#toMenu').onclick = () => (won || mode !== 'end' ? menu() : rebirth());
 $('#go').onclick = () => {
   audio.start();
+  unpeek();
   won || stageLeg !== world.cur || world.u < world.cur.len - 0.01 ? walk() : start();
 };
 const tg = () => {
@@ -2290,6 +2344,7 @@ function menu() {
   mode = 'menu';
   G = null;
   won || whole();
+  if (S.pts) tab = 'hero';
   show('menu');
   $('#hud').classList.remove('cine');
   boss.root.visible = false;
@@ -2301,17 +2356,50 @@ function menu() {
   draw();
   sfx.drone(0);
 }
+let peek = null; // a piece tried on but not owned
+function unpeek() {
+  if (peek) {
+    const [c] = peek;
+    peek = null;
+    gear(c, S[c]);
+  }
+}
+function info(c, i) {
+  const own = P.owns(S, c, i),
+    m = P.mastery(S, c, i),
+    st = P.statText(c, i) + (c === 'ring' ? ' · ' + RINGS[i].d : '');
+  $('#nm').textContent = nm(c, i);
+  $('#sb').innerHTML = own
+    ? `${st}<br><span class="mb"><i style="width:${m * 100}%"></i></span> ${m >= 1 ? '<b class="ms">Mastered</b>' : 'Mastery ' + Math.floor(m * 100) + '%'}`
+    : `${st}<br><button id="buy" class="${S.gold >= P.price(c, i) ? '' : 'no'}">Buy · ${P.price(c, i)} gold</button>`;
+}
+function heroPane() {
+  const H = P.hero(S),
+    need = P.xpNeed(S.lv);
+  $('#nm').textContent = `Level ${S.lv}`;
+  $('#sb').innerHTML = `<span class="gold">${S.gold} gold</span> · Life ${S.rb + 1} · Deepest ${S.far}`;
+  $('#grid').innerHTML =
+    `<div class="hp"><div class="xb"><i style="width:${(S.xp / need) * 100}%"></i></div><p>${S.xp} / ${need} XP${S.pts ? ` · <b>${S.pts} point${S.pts > 1 ? 's' : ''} to spend</b>` : ''}</p>` +
+    P.STATS.map(
+      ([k, n, d]) =>
+        `<div class="st"><div><b>${n}</b> <span>${S.st[k]}</span><small>${d}</small></div><button data-s="${k}" ${S.pts ? '' : 'disabled'} aria-label="Raise ${n}">+</button></div>`,
+    ).join('') +
+    `<p class="sum">Health ${H.hp} · Attack ${Math.round(H.atk * 100)} · Shield ${H.sh} · Magic ${Math.round(H.mg * 100)}</p></div>`;
+}
 function draw() {
   $('#tabs').innerHTML = CAT.map(
-    ([k, n]) => `<button role="tab" aria-selected="${k === tab}" data-t="${k}">${n}</button>`,
+    ([k, n]) =>
+      `<button role="tab" aria-selected="${k === tab}" data-t="${k}">${n}${k === 'hero' && S.pts ? ' <i class="dot"></i>' : ''}</button>`,
   ).join('');
-  $('#nm').textContent = nm(tab, S[tab]);
-  $('#sb').textContent = tab === 'ring' ? RINGS[S.ring].d : '';
+  $('#go').textContent = S.deep ? 'Onward' : S.rb ? 'Rise and enter' : 'Enter the hall';
+  if (tab === 'hero') return heroPane();
+  info(tab, peek ? peek[1] : S[tab]);
   $('#grid').innerHTML = [...Array(30)]
-    .map(
-      (_, i) =>
-        `<button class="it${i === S[tab] ? ' on' : ''}" data-i="${i}" aria-label="${nm(tab, i)}" style="background-image:url(d/th_${tab}.webp);background-position:${((i % 10) / 9) * 100}% ${(Math.floor(i / 10) / 2) * 100}%"></button>`,
-    )
+    .map((_, i) => {
+      const own = P.owns(S, tab, i),
+        m = P.mastery(S, tab, i);
+      return `<button class="it${i === S[tab] ? ' on' : ''}${own ? '' : ' lk'}${peek && peek[1] === i ? ' pk' : ''}" data-i="${i}" aria-label="${nm(tab, i)}" style="background-image:url(d/th_${tab}.webp);background-position:${((i % 10) / 9) * 100}% ${(Math.floor(i / 10) / 2) * 100}%">${own ? (m >= 1 ? '<em>★</em>' : m > 0 ? `<u style="width:${m * 100}%"></u>` : '') : `<s>${P.price(tab, i)}</s>`}</button>`;
+    })
     .join('');
 }
 async function gear(c, i) {
@@ -2329,8 +2417,9 @@ async function gear(c, i) {
   if (c === 'helm') hero.on.head.visible = true;
 }
 $('#tabs').onclick = e => {
-  const t = e.target.dataset.t;
+  const t = e.target.closest('[data-t]')?.dataset.t;
   if (!t) return;
+  unpeek();
   tab = t;
   draw();
   $('#grid').scrollTop = 0;
@@ -2338,15 +2427,51 @@ $('#tabs').onclick = e => {
   $('#tabs [aria-selected=true]').scrollIntoView({ inline: 'center', block: 'nearest' });
 };
 $('#grid').onclick = e => {
+  const sb = e.target.closest('[data-s]');
+  if (sb) {
+    if (S.pts > 0) {
+      S.pts--;
+      S.st[sb.dataset.s]++;
+      save();
+      sfx.combo();
+      draw();
+    }
+    return;
+  }
   const b = e.target.closest('.it');
   if (!b) return;
-  S[tab] = +b.dataset.i;
+  const i = +b.dataset.i;
+  if (!P.owns(S, tab, i)) {
+    // try it on before you pay
+    peek = [tab, i];
+    gear(tab, i);
+    sfx.armor(0.5);
+    draw();
+    return;
+  }
+  peek = null;
+  S[tab] = i;
   save();
   gear(tab, S[tab]);
   sfx.armor();
-  for (const x of $('#grid').children) x.classList.toggle('on', x === b);
-  $('#nm').textContent = nm(tab, S[tab]);
-  $('#sb').textContent = tab === 'ring' ? RINGS[S.ring].d : '';
+  draw();
+};
+$('#hd').onclick = e => {
+  if (e.target.id !== 'buy' || !peek) return;
+  const [c, i] = peek,
+    p = P.price(c, i);
+  if (S.gold < p) {
+    msg('Not enough gold', 'bad', 1100);
+    return;
+  }
+  S.gold -= p;
+  S.own[c].push(i);
+  S[c] = i;
+  peek = null;
+  save();
+  sfx.combo();
+  msg('Bought ' + nm(c, i), 'good', 1200);
+  draw();
 };
 // ---------- loop
 let last = 0,

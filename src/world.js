@@ -795,6 +795,32 @@ export class World {
       return false;
     });
   }
+  // back to the gate: throw the road away and lay it again from the start
+  restart() {
+    for (const z of this.zones) {
+      z.g.removeFromParent();
+      z.g.traverse(o => {
+        o.geometry && o.geometry.dispose();
+        if (o.material) {
+          const t = o.material.map;
+          t && t !== glowTex && !t.userData.keep && t.dispose();
+          o.material.dispose();
+        }
+      });
+    }
+    this.zones = [];
+    this.legs = [];
+    this.pts = [];
+    this.n = 0;
+    this.pose = { x: 0, z: 0, h: 0, mx: 1 };
+    this.leg = 0;
+    this.u = 0;
+    this.flip = undefined;
+    this.nf = this.np = this.lastF = undefined;
+    this.add(START);
+    this.ensure();
+    this.place();
+  }
   get cur() {
     return this.legs[this.leg];
   }
