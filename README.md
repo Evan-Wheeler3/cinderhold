@@ -42,8 +42,9 @@ npm run build     # or build:duel, build:armory, build:v1
 | `src/moves.js` | Every animation, as keyframes for the player (`PL`) and the boss (`BO`) |
 | `src/body.js` | Skeleton, inverse kinematics, hit springs, how hands hold gear |
 | `src/gore.js` | Blood, severed pieces, the boss's face |
+| `src/prog.js` | Progression: levels, stats, gear prices and mastery, foe scaling, rewards |
 | `src/world.js` | The world: the route, the treadmill that moves it under the hero, set-piece kit, firelight, particles, sky, mood blending |
-| `src/sets.js` | The set pieces: the yard, the hall of pillars, the ember bridge, the ossuary, the burning chapel, and the cloister and crypt between them |
+| `src/sets.js` | The set pieces: the yard, the hall of pillars, the ember bridge, the ossuary, the burning chapel, the throne of cinders, and the cloister and crypt between them |
 | `src/hall.js` | The reflection environment |
 | `src/kit.js` | Mesh loading and the armor material (rust, grime, engraving, blood) |
 | `src/magic.js`, `src/cape.js` | The 30 ring spells, and the capes |
@@ -106,11 +107,21 @@ python3 tests/live.py        # real swipes, strict security headers
 python3 tests/cinematics.py  # contact sheet of the dismemberment shots
 ```
 
+## The game loop
+
+- Each win pays XP and gold. A level-up gives a point to spend on Health, Attack, Shield or Magic (the Hero tab).
+- Gear is bought in the menu: tap a piece to try it on, then buy it. Each piece gives stats; wearing it in fights masters it, which adds a fifth to its stats and gives a point.
+- Chests stand by the road between duels: tap to open for gold, a draught or a piece of gear. Draughts heal 40% mid-fight.
+- Foes level up the deeper you go, the higher your own level, and each time you rise again.
+- Four bosses, one per set (Oblivion, Vharun, Mordeth, Sereth), each with its own armor, glow, habits and pace. The second circuit brings them back risen in other armor. Every eighth fight is Ashkar, the Cinder King, in the Throne of Cinders; beating him begins a new, harder age.
+- Fall and you rise again at the gate with your level, gold and gear kept; the run starts over.
+- All of it lives in `src/prog.js` (formulas) and `src/fight.js` (roster, chests, menu).
+
 ## Where it stands
 
-- Done: armory, one complete boss with three phases, gore, sound.
-- Done: a walkable world. Five set pieces and two passages, chained endlessly; the hero walks from one duel to the next with no cuts.
-- Next: gold, upgrades, unlocks and the boss getting stronger deeper in; then more bosses.
-- Polish to come: smoother fight animation, statues and more props in the sets.
+- Done: armory, the fight with three phases, gore, sound.
+- Done: a walkable world: six set pieces and two passages, chained endlessly, with no cuts.
+- Done: the game loop above.
+- Next: more enemy body types, smoother fight animation, statues and props in the older sets, testing on a real iPhone.
 
 See [CREDITS.md](CREDITS.md) for third-party assets.

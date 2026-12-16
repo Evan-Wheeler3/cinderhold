@@ -879,6 +879,7 @@ const ROSTER = {
     trail: '#b8f0dc',
     sp: 0.93,
     dm: 1.18,
+    size: 1.09,
     pat: [
       [
         ['D', 'D'],
@@ -901,6 +902,7 @@ const ROSTER = {
     trail: '#ff9ab0',
     sp: 1.1,
     dm: 0.92,
+    size: 0.95,
     pat: [
       [['L', 'R', 'L']],
       [
@@ -929,6 +931,7 @@ const KING = {
   trail: '#ffe0a0',
   sp: 1.12,
   dm: 1.2,
+  size: 1.1,
   hp: 1.6,
   king: 1,
   pat: [
@@ -1017,6 +1020,11 @@ function wait(leg) {
   boss.root.updateMatrixWorld(true);
   boss.cape.reset();
   who = whoFor(leg);
+  // each has his own build: the cloth hangs to suit
+  const z = 1.22 * (who.size || 1);
+  boss.root.scale.setScalar(z);
+  boss.s = z;
+  if (boss.cape) boss.cape.k = z;
   $('#name h2').textContent = who.n;
   $('#name p').textContent = who.t || leg.title || 'The Hollow Crown';
   if (boss.on.armor) boss.ready = rearm(who);

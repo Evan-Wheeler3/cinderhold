@@ -178,6 +178,8 @@ const HALL = {
     }
     k.rubble(14, 4.4, 20, 1, 1.5, 0.1, 0.4);
     slab(k, 13, 22, 0, 15.2);
+    // the hall's old kings keep watch from between the piers
+    for (const s of [-1, 1]) statue(k, s * 4.95, 10.5 + 7 * (s > 0 ? 0 : 1) - 0.0, 1.3, -s * H);
     for (const [X, z] of [
       [-2.9, 4.6],
       [2.9, 4.6],
