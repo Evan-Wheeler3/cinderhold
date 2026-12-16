@@ -53,3 +53,15 @@ export function env(gl, sc) {
   sc.environment = new T.PMREMGenerator(gl).fromScene(s, 0.025).texture;
   sc.environmentIntensity = 0.95;
 }
+// reflections from a photographed castle (Poly Haven, CC0): steel shows real stone and light
+import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
+export async function envScan(gl, sc, url = 'd/refl.hdr', k = 0.75) {
+  const t = await new HDRLoader().loadAsync(url);
+  t.mapping = T.EquirectangularReflectionMapping;
+  const pm = new T.PMREMGenerator(gl);
+  sc.environment = pm.fromEquirectangular(t).texture;
+  sc.environmentIntensity = k;
+  sc.environmentRotation = new T.Euler(0, 2.2, 0);
+  t.dispose();
+  pm.dispose();
+}

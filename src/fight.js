@@ -5,8 +5,8 @@ import { Magic, RINGS, EL } from './magic.js';
 import { audio, sfx, log } from './snd2.js';
 import { Body, sample, NP, OF, fatGrip } from './body.js';
 import { PL, BO } from './moves.js';
-import { env } from './hall.js';
-import { World } from './world.js';
+import { env, envScan } from './hall.js';
+import { World, loadEnv } from './world.js';
 import * as P from './prog.js';
 import { Gore, split, freeze, stump, loadFace } from './gore.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -30,7 +30,8 @@ const CAT = [
   ['ring', 'Rings'],
 ];
 let IDX = {};
-const KEY = 'cinderhold.duel1';
+const KEY = 'cinderhold.duel1',
+  DEMO = new URLSearchParams(location.search).get('demo'); // a demo neither reads nor keeps your save
 let S = {
   armor: 4,
   helm: 4,
@@ -46,10 +47,14 @@ let S = {
   best: 0,
 };
 try {
-  S = { ...S, ...JSON.parse(localStorage.getItem(KEY) || '{}') };
+  if (DEMO === null) S = { ...S, ...JSON.parse(localStorage.getItem(KEY) || '{}') };
 } catch (e) {}
 P.fresh(S);
 const save = () => {
+  if (DEMO !== null) {
+    S.deep = 0;
+    return;
+  }
   try {
     localStorage.setItem(KEY, JSON.stringify(S));
   } catch (e) {}
@@ -161,6 +166,28 @@ async function asset(c, i) {
 }
 const FL = OF.lf + 1,
   FR = OF.rf + 1;
+// follow-through: the hips lead, the trunk and arms come after, the head settles last.
+// each group of channels is sampled a little earlier in the clip than the hips (seconds)
+const LAG = {
+    spi: 0.014,
+    che: 0.028,
+    nec: 0.045,
+    hea: 0.06,
+    lc: 0.03,
+    rc: 0.03,
+    rh: 0.024,
+    rp: 0.03,
+    d: 0.024,
+    ed: 0.024,
+    lh: 0.024,
+    lp: 0.03,
+    n: 0.03,
+  },
+  LAGS = [...new Set(Object.values(LAG))].map(l => ({
+    l,
+    ch: Object.keys(LAG).filter(k => LAG[k] === l),
+    buf: new Float32Array(NP),
+  }));
 class Fighter extends Body {
   constructor(r, s, set, face) {
     super(JSON.parse(JSON.stringify(r)), s);
@@ -220,7 +247,20 @@ class Fighter extends Body {
     this.pp.set(this.p);
     this.pd = dt;
     this.ran = (this.ran || 0) + 1;
-    sample(this.c, Math.min(this.t, this.c.len), this.sm);
+    const tc = Math.min(this.t, this.c.len);
+    sample(this.c, tc, this.sm);
+    if (this.lag !== 0)
+      for (const g of LAGS) {
+        let tt = tc - g.l * (this.lag || 1);
+        if (tt < 0) tt = this.c.loop ? tt + this.c.len : 0;
+        sample(this.c, tt, g.buf);
+        for (const k of g.ch) {
+          const o = OF[k];
+          this.sm[o] = g.buf[o];
+          this.sm[o + 1] = g.buf[o + 1];
+          this.sm[o + 2] = g.buf[o + 2];
+        }
+      }
     const w = this.fd ? 5.6 / this.fd : 0,
       e = w ? Math.exp(-w * this.ft) : 0;
     for (let i = 0; i < NP; i++)
@@ -1666,6 +1706,33 @@ function rebirth() {
   won = false;
   menu();
 }
+// ---------- demo: one fight, straight in; with ?demo=auto a bot fights it, and it starts again when done
+const bot = { k: null, ok: 1, w: 0.1, t: 0 };
+function autoplay(dt) {
+  if (DEMO !== 'auto') return;
+  bot.t += dt;
+  if (mode === 'intro' && tm > 3.2) begin();
+  if (mode === 'kneel' && tm > 0.8) finish();
+  if (mode === 'end' && bot.t > 4) {
+    bot.t = 0;
+    start();
+  }
+  if (mode !== 'end') bot.t = Math.min(bot.t, 0);
+  if (mode !== 'fight') return;
+  if (G.st === 'wind') {
+    const t = boss.toHit(),
+      key = G.wt + G.parry * 9 + G.took * 99;
+    if (bot.k !== key) {
+      bot.k = key;
+      bot.ok = R() < 0.85;
+      bot.w = 0.06 + R() * 0.22;
+    }
+    if (bot.ok && t < bot.w && t > 0.03) {
+      if (G.red) t < 0.2 && dodge(R() < 0.5 ? 1 : -1);
+      else if (!G.par) swipe(NEED[G.at]);
+    }
+  } else if ((G.st === 'open' || G.st === 'broken') && G.busy < 0.1 && R() < dt * 9) swipe('LRUD'[(R() * 4) | 0]);
+}
 // ---------- step
 let TT = 0;
 function step(raw) {
@@ -1858,6 +1925,7 @@ function step(raw) {
   boss.cape.update(dt);
   hall.heat = lerp(hall.heat, heatT, 1 - Math.exp(-raw * 1.4));
   if (mode === 'walk') roam(dt);
+  autoplay(dt);
   chestStep(dt);
   placeStage();
   hall.update(dt, cam);
@@ -2904,8 +2972,14 @@ window.__d = {
   try {
     size();
     env(gl, sc);
+    envScan(gl, sc).catch(e => console.warn('refl', e));
     const bar = v => ($('#load i').style.width = v + '%');
-    [rig, IDX, tex0] = await Promise.all([J('rig'), J('index'), loadTex()]);
+    [rig, IDX, tex0] = await Promise.all([
+      J('rig'),
+      J('index'),
+      loadTex(),
+      loadEnv().catch(e => console.warn('env', e)),
+    ]);
     bar(30);
     hall = world = new World(sc, { key, rimA, rimB, hemi, gl });
     if (S.deep) world.restart(S.deep);
@@ -2963,6 +3037,10 @@ window.__d = {
     menu();
     for (let i = 0; i < 40; i++) camera(0.1);
     $('#load').remove();
+    if (DEMO !== null) {
+      S.seen = 1;
+      start();
+    }
     requestAnimationFrame(frame);
   } catch (e) {
     console.error(e.stack || e);

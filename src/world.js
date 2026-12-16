@@ -3,7 +3,7 @@
 // the world is moved under him (root = inverse of his pose on the route), and each fight
 // happens with the hero at the origin exactly as before.
 import * as T from 'three';
-import { V, forge, glowTex } from './kit.js';
+import { V, forge, glowTex, shared } from './kit.js';
 import { emblem } from './cape.js';
 import { SETS, PASSAGES, START, THRONE } from './sets.js';
 
@@ -65,8 +65,115 @@ export class Bake {
     return o;
   }
 }
-// the stone material of a set. c: colours per slot as above
+// ---------- the world's surfaces: photo-scanned texture sets (Poly Haven, CC0), see gen/pbr.py
+// two layered atlases: albedo+roughness, and normal xy + occlusion + height. One layer per slot.
+let envA = null,
+  envN = null;
+const ENV_L = 7;
+async function layers(src, srgb) {
+  const im = new Image();
+  im.src = src;
+  await im.decode();
+  const N = im.width,
+    c = document.createElement('canvas');
+  c.width = c.height = N;
+  const x = c.getContext('2d', { willReadFrequently: true }),
+    d = new Uint8Array(N * N * 4 * ENV_L);
+  for (let i = 0; i < ENV_L; i++) {
+    x.clearRect(0, 0, N, N);
+    x.drawImage(im, 0, -i * N);
+    d.set(x.getImageData(0, 0, N, N).data, i * N * N * 4);
+  }
+  const t = new T.DataArrayTexture(d, N, N, ENV_L);
+  t.wrapS = t.wrapT = T.RepeatWrapping;
+  t.minFilter = T.LinearMipmapLinearFilter;
+  t.magFilter = T.LinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 8;
+  if (srgb) t.colorSpace = T.SRGBColorSpace;
+  t.needsUpdate = true;
+  return t;
+}
+export async function loadEnv() {
+  // premultiplied alpha would ruin roughness and height kept in alpha
+  [envA, envN] = await Promise.all([layers('d/env_a.webp', 1), layers('d/env_n.webp', 0)]);
+}
+// slot -> layer, metres per tile, normal strength, roughness scale, metalness
+const SL = {
+  L: [0, 1, 2, 3, 4, 5, 6, 0],
+  S: [0.9, 1.7, 1.3, 0.7, 2.0, 2.4, 2.0, 1],
+  B: [1.0, 1.25, 1.0, 0.8, 1.3, 1.35, 1.1, 0],
+  R: [0.9, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1],
+  M: [0.7, 0, 0, 0, 0, 0, 0, 0],
+};
+// the stone material of a set. c: colours per slot as above; they tint the scans to the set's mood
 export function stone(c, o = {}) {
+  if (!envA) return stoneOld(c, o);
+  const m = new T.MeshStandardMaterial({ side: T.FrontSide });
+  const cols = c.map(h => new T.Color(h));
+  // the scans are about this bright on average: a tint of this colour leaves them as photographed
+  // the scans keep their own colour; the set's palette sets their brightness and leans their hue a little
+  const tint = cols.map((v, i) => {
+    if (i === 7) return v.clone().multiplyScalar(2.1);
+    const l = v.r * 0.3 + v.g * 0.59 + v.b * 0.11;
+    return new T.Color(l, l, l).lerp(v, 0.35).multiplyScalar(1 / 0.27);
+  });
+  const u = {
+    eA: { value: envA },
+    eN: { value: envN },
+    uC: { value: tint },
+    uL: { value: SL.L },
+    uS: { value: SL.S },
+    uB: { value: SL.B },
+    uR: { value: SL.R },
+    uM: { value: SL.M },
+    uPulse: shared.glow,
+  };
+  m.userData.u = u;
+  m.onBeforeCompile = s => {
+    Object.assign(s.uniforms, u);
+    s.vertexShader = s.vertexShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nattribute vec2 duv;attribute vec4 aux;varying vec2 vD;varying vec4 vA;',
+      )
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvD=duv;vA=aux;');
+    s.fragmentShader = s.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+precision highp sampler2DArray;uniform sampler2DArray eA,eN;uniform vec3 uC[8];uniform float uL[8],uS[8],uB[8],uR[8],uM[8],uPulse;varying vec2 vD;varying vec4 vA;float gM,gR,gO;vec2 gN;int gK;
+// two samplings at different scales and turns, mixed by a slow noise, so tiling never shows
+void env(int k,out vec4 a,out vec4 n){float L=uL[k];vec2 q=vD/uS[k];vec2 q2=q+vec2(.37,.5);
+vec4 a1=texture(eA,vec3(q,L)),a2=texture(eA,vec3(q2,L));vec4 n1=texture(eN,vec3(q,L)),n2=texture(eN,vec3(q2,L));
+float lo=(texture(eN,vec3(vD*.045+.2,L)).a*.6+texture(eN,vec3(vD*.11+.7,L)).a*.4)*1.186-.186;float w=smoothstep(.38,.62,lo+(n2.a-n1.a)*.35);
+a=mix(a1,a2,w);n=mix(n1,n2,w);a.a=(a.a*255.-40.)/215.;n.a=(n.a*255.-40.)/215.;}`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `int k=int(vA.z+.5);gK=k;vec4 ta,tn;env(k,ta,tn);
+vec3 c=ta.rgb*uC[k];
+// dirt gathers low on walls and in hollows: the vertex occlusion and the scan's own cavities
+float cav=1.-vA.x;float hh=tn.a;c*=mix(1.,.55+.45*hh,.55);c=mix(c,c*vec3(.55,.5,.46),clamp(cav*1.4-.1,0.,1.)*.6);
+gR=clamp(ta.a*uR[k]+cav*.08,.08,1.);gM=uM[k]*smoothstep(.25,.6,ta.a*-1.+1.2);gO=tn.b;gN=(tn.xy*2.-1.)*uB[k];
+if(k==7)c=vec3(0.);diffuseColor.rgb=c;`,
+      )
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=gR;')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=gM;')
+      .replace(
+        '#include <normal_fragment_maps>',
+        `{vec2 p=vD/uS[gK];vec3 q0=dFdx(-vViewPosition),q1=dFdy(-vViewPosition);vec2 s0=dFdx(p),s1=dFdy(p);vec3 q1p=cross(q1,normal),q0p=cross(normal,q0);vec3 tg=q1p*s0.x+q0p*s1.x,bt=q1p*s0.y+q0p*s1.y;float dm=max(dot(tg,tg),dot(bt,bt));float sc=dm==0.?0.:inversesqrt(dm);vec3 n=vec3(gN,sqrt(max(.05,1.-dot(gN,gN))));vec3 nn=tg*n.x*sc+bt*n.y*sc+normal*n.z;float nl=dot(nn,nn);if(nl>1e-6&&nl<1e6)normal=nn*inversesqrt(nl);}`,
+      )
+      .replace(
+        '#include <aomap_fragment>',
+        '{float o=mix(.12,1.,pow(vA.x,1.3))*mix(.35,1.,gO);reflectedLight.indirectDiffuse*=o;reflectedLight.indirectSpecular*=o;reflectedLight.directDiffuse*=mix(.6,1.,gO);reflectedLight.directSpecular*=mix(.3,1.,gO*vA.x);}',
+      )
+      .replace('#include <emissivemap_fragment>', 'if(gK==7)totalEmissiveRadiance+=uC[7]*uPulse;');
+  };
+  m.customProgramCacheKey = () => 'scan';
+  return m;
+}
+function stoneOld(c, o = {}) {
   const m = forge({ c, rust: o.rust ?? 0.15, grime: o.grime ?? 0.8 }, { ex: 9 });
   const u = m.userData.u;
   u.uL.value = [1, 9, 6, 5, 3, 9, o.l6 ?? 8, 0];
@@ -328,6 +435,7 @@ export class Kit {
     this.anims.push(t => (m.userData.t.value = t));
   }
   mist(x, y, z, w, h, ry = Math.PI, col = '#8fa1a4', op = 0.26) {
+    if (envA) op *= 0.55;
     const m = new T.Mesh(
       new T.PlaneGeometry(w, h).rotateY(ry),
       new T.MeshBasicMaterial({ map: mistTex(), color: col, transparent: true, opacity: op, depthWrite: false }),
@@ -886,7 +994,7 @@ export class World {
     const fog = a.fog.clone().lerp(new T.Color('#3a1710'), h),
       sc = this.sc;
     sc.fog.color.copy(fog);
-    sc.fog.density = a.den;
+    sc.fog.density = a.den * (envA ? 0.55 : 1); // with real surfaces there is more to see: thinner air
     sc.background.copy(fog);
     const L = this.L;
     L.key.color.copy(a.key).lerp(new T.Color('#ff9a60'), h * 0.6);

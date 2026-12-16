@@ -10,7 +10,8 @@
     "build:poses": "esbuild src/gl.js --bundle --format=esm --outfile=pub/gl_t.js --log-level=warning",
     "duel": "python3 -m http.server 8125 -d duel",
     "armory": "python3 -m http.server 8124 -d pub",
-    "v1": "python3 -m http.server 8123 -d v1/pub"
+    "v1": "python3 -m http.server 8123 -d v1/pub",
+    "build:demo": "esbuild src/fight.js --bundle --minify --keep-names --format=esm --outfile=duel/demo/fight.js --log-level=warning && node gen/demo.mjs"
   },
   "dependencies": {
     "three": "^0.184.0"
