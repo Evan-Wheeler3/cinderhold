@@ -2031,3 +2031,86 @@ export function gait(o = {}) {
   return { K, len: T, loop: 1, speed: L / (B * T) };
 }
 PL.walk = gait();
+
+// ---- weight: the whole body drives a blow. Reads how fast the sword hand travels through a clip and
+// turns the hips and chest with it, sinks the knees and leans into it, then lets it settle.
+// Rebuilds the clip as dense keys with the same timing, so every hit lands when it always did.
+import { sample as sampleClip, OF, NP } from './body.js';
+export function weight(c, o = {}) {
+  const T = c.len,
+    N = Math.max(24, Math.ceil(T * 60)),
+    k = { yaw: 7, chest: 5, dip: 0.045, lean: 0.05, pitch: 7, step: 0.09, ...o },
+    a = new Float32Array(NP),
+    b = new Float32Array(NP),
+    h = 1 / 60;
+  // swing speed along the clip, smoothed a little so the body leads and trails the hand
+  const sp = [];
+  for (let i = 0; i <= N; i++) {
+    const t = (i / N) * T;
+    sampleClip(c, Math.max(0, t - h), a);
+    sampleClip(c, Math.min(T, t + h), b);
+    const vx = (b[OF.rh] - a[OF.rh]) / (2 * h),
+      vy = (b[OF.rh + 1] - a[OF.rh + 1]) / (2 * h),
+      vz = (b[OF.rh + 2] - a[OF.rh + 2]) / (2 * h);
+    sp.push({ vx, v: Math.hypot(vx, vy, vz) });
+  }
+  const sm = sp.map((_, i) => {
+    let x = 0,
+      v = 0,
+      w = 0;
+    for (let j = -4; j <= 4; j++) {
+      const q = sp[Math.min(N, Math.max(0, i + j))],
+        g = Math.exp(-(j * j) / 8);
+      x += q.vx * g;
+      v += q.v * g;
+      w += g;
+    }
+    return { vx: x / w, v: v / w };
+  });
+  const cl = (x, lo, hi) => Math.max(lo, Math.min(hi, x)),
+    sm1 = x => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+  const at = i => {
+    const t = (i / N) * T,
+      p = new Float32Array(NP);
+    sampleClip(c, t, p);
+    // fade the extra in and out at the ends so blends into and out of the clip stay clean
+    const hit = c.hit ?? T * 0.4,
+      calm = t < hit + 0.1 ? 1 : Math.max(0.3, 1 - (t - hit - 0.1) / 0.18),
+      e = Math.min(1, t / 0.06, (T - t) / 0.12) * calm,
+      { vx, v } = sm[i],
+      f = Math.min(1, v / 4.5) * e;
+    // the front foot steps into the blow and back again, lifting a little each way
+    if (k.step) {
+      const back = T - 0.12,
+        out =
+          t < hit ? sm1(t / hit) : t < hit + 0.12 ? 1 : 1 - sm1((t - hit - 0.12) / Math.max(0.05, back - hit - 0.12)),
+        moving = t < hit ? t / hit : t > hit + 0.12 && t < back ? (t - hit - 0.12) / (back - hit - 0.12) : -1;
+      p[OF.lf + 2] += k.step * out;
+      if (moving >= 0) p[OF.lf + 1] += 0.035 * Math.sin(Math.PI * moving);
+      p[OF.root + 2] += k.step * 0.45 * out;
+    }
+    p[OF.pel + 1] += cl(vx * k.yaw, -24, 24) * e;
+    p[OF.che + 1] += cl(vx * k.chest, -18, 18) * e;
+    p[OF.spi + 1] += cl(vx * k.chest * 0.5, -10, 10) * e;
+    p[OF.root + 1] -= k.dip * f;
+    p[OF.root + 2] += k.lean * f;
+    p[OF.che] += k.pitch * f;
+    p[OF.spi] += k.pitch * 0.5 * f;
+    return { t, p };
+  };
+  const K = [];
+  for (let i = 0; i <= N; i++) K.push(at(i));
+  for (let i = 0; i <= N; i++) {
+    const m = new Float32Array(NP),
+      p0 = K[Math.max(0, i - 1)],
+      p1 = K[Math.min(N, i + 1)],
+      dt = p1.t - p0.t || 1;
+    for (let j = 0; j < NP; j++) m[j] = (p1.p[j] - p0.p[j]) / dt;
+    K[i].m = m;
+  }
+  return { ...c, K, len: T };
+}
+for (const n of ['L', 'R', 'U', 'D']) PL[n] = weight(PL[n]);
+for (const n of ['L', 'R', 'U', 'D']) if (BO[n]) BO[n] = weight(BO[n]);
+// parries meet the blow with the body too, but hold their ground
+for (const n of ['pL', 'pR', 'pU', 'pD']) if (PL[n]) PL[n] = weight(PL[n], { step: 0.04, dip: 0.03, yaw: 5, chest: 4 });
