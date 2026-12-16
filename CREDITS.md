@@ -18,3 +18,7 @@ Third-party material in this repo. All of the art and audio sources were release
 **Fonts** (loaded from Google Fonts): Barlow Semi Condensed, Grenze Gotisch.
 
 Infinity Blade is a trademark of its owner. This project is an independent work, not affiliated with it, and uses none of its assets.
+
+## Surfaces and reflections (demo)
+
+Photo-scanned textures and the reflection HDRI come from [Poly Haven](https://polyhaven.com), released as CC0: rusty_metal_02, rock_tile_floor, old_planks_02, rough_linen, rock_wall_08, medieval_blocks_03, rock_ground, and the HDRI monkstown_castle. `gen/pbr.py` downloads and packs them.
