@@ -2977,7 +2977,7 @@ window.__d = {
     [rig, IDX, tex0] = await Promise.all([
       J('rig'),
       J('index'),
-      loadTex(),
+      loadTex(DEMO !== null ? 'd/tex2.webp' : 'd/tex.webp'),
       loadEnv().catch(e => console.warn('env', e)),
     ]);
     bar(30);

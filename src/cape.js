@@ -527,7 +527,11 @@ export class Cape {
       }
     g.setAttribute('uv', new T.Float32BufferAttribute(u, 2));
     g.setIndex(ix);
-    this.m = new T.MeshStandardMaterial({
+    // cloth catches light along its folds: a soft sheen, as wool and velvet do
+    this.m = new T.MeshPhysicalMaterial({
+      sheen: 0.55,
+      sheenRoughness: 0.5,
+      sheenColor: new T.Color('#403830'),
       side: T.DoubleSide,
       roughness: 0.94,
       alphaTest: 0.5,
@@ -583,6 +587,7 @@ export class Cape {
     this.m.emissiveIntensity = s.g ? 1.7 : 0;
     this.m.metalness = s.m ? 0.35 : 0;
     this.m.roughness = s.m ? 0.72 : 0.94;
+    this.m.sheenColor.set(s.a).multiplyScalar(1.5);
     this.u.uF.value = s.fb || 5;
     this.u.uK.value.set(s.fb === 3 ? 5 : s.fb ? 3 : 7, s.fb === 3 ? 10 : s.fb ? 5 : 12);
     this.m.needsUpdate = true;

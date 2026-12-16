@@ -1,9 +1,9 @@
 import * as T from 'three';
 export const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 let tex;
-export async function loadTex() {
+export async function loadTex(src = 'd/tex.webp') {
   const im = new Image();
-  im.src = 'd/tex.webp';
+  im.src = src;
   await im.decode();
   const N = 512,
     c = document.createElement('canvas');
