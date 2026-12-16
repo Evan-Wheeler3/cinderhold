@@ -595,7 +595,9 @@ function reset(keep) {
     time: 0,
     last: null,
   };
-  $('#top b').textContent = 'Oblivion, ' + (stageLeg?.title || 'The Hollow Crown').replace(/^The /, 'the ');
+  F.speed *= who.sp;
+  F.dmg *= who.dm;
+  $('#top b').textContent = who.n + ', ' + (stageLeg?.title || 'The Hollow Crown').replace(/^The /, 'the ');
   $('#lvb').textContent = 'Level ' + F.lv;
   hero.root.position.set(0, 0, 0);
   boss.root.position.set(0, 0, DIST);
@@ -850,12 +852,101 @@ const bleed = (p, n, dv, big) => {
   soak();
   sfx.play('gore', big ? 0.8 : 0.5);
 };
+// ---------- who waits at each fight
+const ROSTER = {
+  'The Hollow Crown': { n: 'Oblivion', g: [19, 19, 19, 19], glow: '#8a5cff', trail: '#b9a8e8', sp: 1, dm: 1 },
+  'Keeper of the Span': {
+    n: 'Vharun',
+    g: [15, 15, 15, 15],
+    glow: '#ff7a24',
+    trail: '#ffc08a',
+    sp: 1.05,
+    dm: 1,
+    pat: [
+      [['lunge'], ['L', 'lunge']],
+      [
+        ['lunge', 'lunge'],
+        ['spin', 'R'],
+      ],
+      [['lunge', 'spin', 'lunge']],
+    ],
+  },
+  'Warden of the Bones': {
+    n: 'Mordeth',
+    g: [12, 12, 13, 12],
+    glow: '#6fe8c0',
+    trail: '#b8f0dc',
+    sp: 0.93,
+    dm: 1.18,
+    pat: [
+      [
+        ['D', 'D'],
+        ['kick', 'D'],
+      ],
+      [
+        ['U', 'D', 'kick'],
+        ['D', 'U', 'D'],
+      ],
+      [
+        ['kick', 'D', 'D'],
+        ['D', 'spin'],
+      ],
+    ],
+  },
+  'The Unhallowed': {
+    n: 'Sereth',
+    g: [17, 17, 18, 17],
+    glow: '#ff2a54',
+    trail: '#ff9ab0',
+    sp: 1.1,
+    dm: 0.92,
+    pat: [
+      [['L', 'R', 'L']],
+      [
+        ['R', 'L', 'R', 'L'],
+        ['L', 'R', 'U'],
+      ],
+      [
+        ['L', 'R', 'L', 'R', 'D'],
+        ['R', 'L', 'U', 'D'],
+      ],
+    ],
+  },
+};
+let who = ROSTER['The Hollow Crown'],
+  worn = null;
+const dark = glow => j => ({
+  c: ['#54525a', '#a08a60', '#241c1a', '#241412', '#48474d', '#6a5846', '#000000', glow],
+  rust: 0.1,
+  grime: 0.45,
+});
+// dress the boss for this fight; the cut-away parts are cut again from the new armor
+async function rearm(w) {
+  const k = w.g.join();
+  if (worn === k) return;
+  worn = k;
+  await Promise.all([
+    boss.wear('armor', w.g[0], dark(w.glow)),
+    boss.wear('helm', w.g[1], dark(w.glow)),
+    boss.wear('sword', w.g[2], dark(w.glow)),
+  ]);
+  if (worn !== k) return;
+  boss.cape.set(w.g[3]);
+  if (K) {
+    const arms = ['lfa', 'lha', ...[1, 2, 3, 4, 5].flatMap(f => [1, 2, 3].map(k => `lf${f}${k}`))];
+    K.armFull = boss.on.armor.geometry;
+    K.arm = split(K.armFull, boss.l, arms);
+    K.helmG = boss.on.helm.geometry;
+  }
+  ignite(lit);
+  edge(0);
+}
 function ignite(v) {
   lit = v;
-  const c = v ? '#ff5a18' : '#8a5cff';
+  const c = v ? '#ff5a18' : who.glow;
   for (const k of ['armor', 'helm', 'sword'])
     boss.on[k]?.material.userData.u.uC.value[7].set(c).multiplyScalar(v ? 3.4 : 2.2);
-  trB.col.set(v ? '#ff7a30' : '#b9a8e8');
+  trB.col.set(v ? '#ff7a30' : who.trail);
 }
 function hud() {
   if (!G) return;
@@ -883,7 +974,10 @@ function wait(leg) {
   boss.anim(1 / 60);
   boss.root.updateMatrixWorld(true);
   boss.cape.reset();
+  who = ROSTER[leg.title] || ROSTER['The Hollow Crown'];
+  $('#name h2').textContent = who.n;
   $('#name p').textContent = leg.title || 'The Hollow Crown';
+  if (boss.on.armor) boss.ready = rearm(who);
 }
 function placeStage() {
   if (!stageLeg) return;
@@ -910,6 +1004,7 @@ function walk() {
   hint('');
   msg('', '', 1);
   hero.play('walk', { fade: 0.45, speed: 0.01 });
+  layChest(world.cur);
   swapped = stageLeg === world.cur;
   rose = false;
   gore.em = [];
@@ -965,7 +1060,7 @@ function begin() {
 let cut = 0;
 // ---------- the boss decides
 function combo(rip) {
-  const P = PAT[G.ph];
+  const P = PAT[G.ph].concat(who.pat?.[G.ph] || [], who.pat?.[G.ph] || []);
   let p;
   do p = pick(P);
   while (p === G.last && P.length > 1);
@@ -1063,9 +1158,9 @@ function breakB(txt = 'Guard broken') {
 }
 const edgeC = new T.Color();
 function edge(r) {
-  edgeC.set(r ? '#ff2008' : lit ? '#ff5a18' : '#8a5cff');
+  edgeC.set(r ? '#ff2008' : lit ? '#ff5a18' : who.glow);
   boss.on.sword?.material.userData.u.uC.value[7].copy(edgeC).multiplyScalar(r ? 6 : lit ? 3.4 : 2.2);
-  trB.col.set(r ? '#ff4020' : lit ? '#ff7a30' : '#b9a8e8');
+  trB.col.set(r ? '#ff4020' : lit ? '#ff7a30' : who.trail);
   $('#hud').classList.toggle('dng', !!r);
 }
 const slow = (t, k) => {
@@ -1683,6 +1778,7 @@ function step(raw) {
   boss.cape.update(dt);
   hall.heat = lerp(hall.heat, heatT, 1 - Math.exp(-raw * 1.4));
   if (mode === 'walk') roam(dt);
+  chestStep(dt);
   placeStage();
   hall.update(dt, cam);
   shared.glow.value = 0.9 + 0.25 * Math.sin(TT * 2.4);
@@ -1726,6 +1822,115 @@ function step(raw) {
   grade.uniforms.z.value = Math.max(0, zoomB - 0.32) * 0.85;
 }
 const WALK = PL.walk.speed;
+// ---------- a chest by the road
+const chest = (() => {
+  const g = new T.Group(),
+    wt = (() => {
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 128;
+      const x = c.getContext('2d');
+      x.fillStyle = '#86593a';
+      x.fillRect(0, 0, 128, 128);
+      for (let i = 0; i < 260; i++) {
+        x.fillStyle = `rgba(${R() < 0.5 ? '20,10,4' : '120,80,45'},${0.08 + R() * 0.15})`;
+        x.fillRect(0, R() * 128, 128, 1 + R() * 2);
+      }
+      for (let y = 0; y < 128; y += 32) {
+        x.fillStyle = '#1a0e06';
+        x.fillRect(0, y, 128, 2);
+      }
+      const t = new T.CanvasTexture(c);
+      t.colorSpace = T.SRGBColorSpace;
+      return t;
+    })(),
+    wood = new T.MeshStandardMaterial({ map: wt, roughness: 0.8 }),
+    iron = new T.MeshStandardMaterial({ color: '#3a3836', roughness: 0.45, metalness: 0.85 }),
+    gold = new T.MeshStandardMaterial({
+      color: '#d6a640',
+      emissive: '#c08020',
+      emissiveIntensity: 0.6,
+      roughness: 0.3,
+      metalness: 1,
+    }),
+    B = (w, h, d, m, x, y, z, p = g) => {
+      const o = new T.Mesh(new T.BoxGeometry(w, h, d), m);
+      o.position.set(x, y, z);
+      o.castShadow = true;
+      p.add(o);
+      return o;
+    };
+  B(0.72, 0.4, 0.46, wood, 0, 0.2, 0);
+  for (const x of [-0.3, 0.3]) B(0.05, 0.42, 0.48, iron, x, 0.2, 0);
+  B(0.66, 0.06, 0.4, gold, 0, 0.39, 0);
+  const lid = new T.Group();
+  lid.position.set(0, 0.4, -0.24);
+  g.add(lid);
+  B(0.74, 0.13, 0.49, wood, 0, 0.065, 0.24, lid);
+  for (const x of [-0.3, 0.3]) B(0.05, 0.15, 0.51, iron, x, 0.065, 0.24, lid);
+  B(0.1, 0.13, 0.03, gold, 0, 0.0, 0.5, lid);
+  const glow = new T.Sprite(
+    new T.SpriteMaterial({
+      map: glowTex,
+      color: '#ffc35a',
+      blending: T.AdditiveBlending,
+      depthWrite: false,
+      transparent: true,
+      opacity: 0,
+    }),
+  );
+  glow.scale.setScalar(1.6);
+  glow.position.y = 0.5;
+  g.add(glow);
+  g.visible = false;
+  return { g, lid, glow, u: -1, open: 0, t: 0, side: 1 };
+})();
+function layChest(L) {
+  const c = chest;
+  c.open = 0;
+  c.t = 0;
+  c.lid.rotation.x = 0;
+  c.g.visible = false;
+  c.u = -1;
+  if (!L || L.len < 14) return;
+  c.u = L.len * (0.4 + R() * 0.15);
+  c.side = -c.side;
+  const { p, h } = world.at(c.u, L),
+    sx = Math.cos(h),
+    sz = -Math.sin(h);
+  c.g.position.set(p.x + sx * 1.05 * c.side, 0, p.z + sz * 1.05 * c.side);
+  c.g.rotation.y = h - (c.side * Math.PI) / 2;
+  world.root.add(c.g);
+  c.g.visible = true;
+}
+function openChest() {
+  const c = chest;
+  if (mode !== 'walk' || c.open || c.u < 0 || Math.abs(world.u - c.u) > 3.2) return;
+  c.open = 1;
+  c.t = 0;
+  audio.start();
+  const g = Math.round((40 + 28 * P.foe(S, S.deep).lv) * (0.8 + R() * 0.5));
+  S.gold += g;
+  save();
+  const p = c.g.getWorldPosition(V()).add(V(0, 0.55, 0));
+  sparks(p, 60, '#ffd070', 5, V(0, 1, 0));
+  flash(p, 1.6, '#ffd890', 0.25);
+  num(p, '+' + g + ' gold', 'crit');
+  sfx.combo();
+  sfx.play('perfect', 0.5, 1.4);
+  buzz([12, 30, 12]);
+  $('#bChest').hidden = true;
+}
+function chestStep(dt) {
+  const c = chest;
+  if (!c.g.visible) return;
+  c.t += dt;
+  if (c.open) c.lid.rotation.x = -1.9 * sm(cl(c.t / 0.45, 0, 1));
+  const d = world.u - c.u,
+    near = mode === 'walk' && !c.open && Math.abs(d) < 3.2;
+  c.glow.material.opacity = c.open ? Math.max(0, 0.9 - c.t) : 0.35 + 0.2 * Math.sin(TT * 5);
+  $('#bChest').hidden = !near;
+}
 function roam(dt) {
   const L = world.cur,
     left = L.len - world.u,
@@ -1831,7 +2036,7 @@ function think(dt) {
       shake = 1;
       zoomB = 1;
       heatT = G.ph === 2 ? 0.6 : 0.2;
-      msg(G.ph === 2 ? 'Oblivion, unmasked' : 'He fights on', 'bad', 1500);
+      msg(G.ph === 2 ? who.n + ', unmasked' : 'He fights on', 'bad', 1500);
       hero.knock(-120, 0, 0);
       if (!G['h' + G.ph]) {
         G['h' + G.ph] = 1;
@@ -2312,6 +2517,7 @@ $('#quit').onclick = () => {
   pause(false);
   menu();
 };
+$('#bChest').onclick = openChest;
 $('#again').onclick = () => (won ? walk() : rebirth());
 $('#toMenu').onclick = () => (won || mode !== 'end' ? menu() : rebirth());
 $('#go').onclick = () => {
@@ -2629,21 +2835,17 @@ window.__d = {
     boss.cape = new Cape(sc, tex0, boss.b, { k: 1.22, f: -1, q: 4 });
     bar(45);
     let n = 0;
-    const dark = j => ({
-      c: ['#54525a', '#a08a60', '#241c1a', '#241412', '#48474d', '#6a5846', '#000000', '#8a5cff'],
-      rust: 0.1,
-      grime: 0.45,
-    });
     await Promise.all(
       [
         ...['armor', 'helm', 'sword', 'shield'].map(c => gear(c, S[c])),
-        boss.wear('armor', 19, dark),
-        boss.wear('helm', 19, dark),
-        boss.wear('sword', 19, dark),
+        boss.wear('armor', 19, dark(who.glow)),
+        boss.wear('helm', 19, dark(who.glow)),
+        boss.wear('sword', 19, dark(who.glow)),
       ].map(p => p.then(() => bar(45 + 7 * ++n))),
     );
     hero.cape.set(S.cape);
     boss.cape.set(19);
+    worn = who.g.join();
     audio.mute(!S.snd);
     tg();
     await prep();
