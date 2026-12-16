@@ -2891,6 +2891,7 @@ function frame(n) {
   }
 }
 window.__d = {
+  Ray: T.Raycaster,
   get sh() {
     return sh0;
   },
@@ -3013,6 +3014,8 @@ window.__d = {
     boss.root.updateMatrixWorld(true);
     hero.cape = new Cape(sc, tex0, hero.b);
     boss.cape = new Cape(sc, tex0, boss.b, { k: 1.22, f: -1, q: 4 });
+    // the cloth lies over the armour actually worn, not over a rough stand-in
+    for (const f of [hero, boss]) f.cape.surf = () => f.g.children.filter(o => o.isSkinnedMesh && o.visible);
     bar(45);
     let n = 0;
     await Promise.all(

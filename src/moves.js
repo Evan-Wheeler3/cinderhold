@@ -2,6 +2,10 @@ import { clip, pack } from './body.js';
 // ---- the knight: sword and shield. +z is toward the enemy, right hand is -x
 const G = pack({});
 const sh = { lh: [0.34, 1.24, 0.24], n: [0.75, 0.1, 0.65] }; // shield swings clear of a cut
+// a backhand starts on the shield side: the shield drops low and wide until the blade has gone by
+// a forehand ends across the body: the shield rides forward and out so the sword arm passes behind it
+const shL = { lh: [0.06, 1.3, 0.58], n: [0.3, 0.1, 0.95] };
+const shR = { lh: [0.44, 0.97, 0.12], n: [0.85, -0.3, 0.42] };
 const P = (k, o) => clip(k, G, o);
 const S = 1;
 export const PL = {
@@ -104,9 +108,10 @@ export const PL = {
           d: [0.9, -0.16, 0.4],
           ed: [0.4, 0, -0.9],
           hea: [3, -14, 0],
+          ...shL,
         },
       ],
-      [0.38, { che: [6, 36, -4], rh: [0.32, 1.14, 0.24], d: [0.8, -0.3, -0.52] }, S],
+      [0.38, { che: [6, 36, -4], rh: [0.32, 1.14, 0.24], d: [0.8, -0.3, -0.52], ...shL }, S],
       [0.66, { ...{} }, S],
     ].map((k, i) => (i === 6 ? [k[0], base(), S] : k)),
     { hit: 0.235 },
@@ -124,7 +129,7 @@ export const PL = {
           hea: [3, -12, 0],
           rh: [0.26, 1.4, 0.26],
           d: [0.62, 0.52, -0.58],
-          ...sh,
+          ...shR,
           rp: [-0.5, -0.5, 0.5],
           root: [0.02, -0.1, -0.02],
         },
@@ -137,6 +142,7 @@ export const PL = {
           rh: [0.14, 1.36, 0.44],
           d: [0.93, 0.2, 0.3],
           ed: [-0.2, 0, 1],
+          ...shR,
           root: [0, -0.12, 0.1],
           lf: [0.17, 0.12, 0.38],
         },

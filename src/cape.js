@@ -646,6 +646,9 @@ export class Cape {
       );
     }
     for (const c of caps) c[2] *= this.k;
+    this.fit();
+    const skin = this.sp && this.sp.length;
+    if (skin) this.place();
     const wind = 0.35 + 0.3 * Math.sin(t * 0.7) + 0.2 * Math.sin(t * 1.9);
     for (let k = NX * 3; k < n * 3; k += 3) {
       const i = (k / 3) % NX,
@@ -712,6 +715,7 @@ export class Cape {
               p[k + 2] += z * f;
             }
           }
+          if (skin && it >= this.q - 2) this.skinPush(k, it === this.q - 1);
           if (p[k + 1] < 0.008) {
             p[k + 1] = 0.008;
             o[k] = p[k] - (p[k] - o[k]) * 0.4;
@@ -859,6 +863,113 @@ export class Cape {
       q.rotation.x = 0.5;
       q.castShadow = true;
       this.col.add(q);
+    }
+  }
+  // the armour as the cloth feels it: points on its outer surface, each riding its main bone.
+  // this.surf() names the skinned meshes; they are sampled again whenever they change
+  fit() {
+    const ms = (this.surf && this.surf()) || [],
+      key = ms.map(m => m.id).join();
+    if (key === this.fk) return;
+    this.fk = key;
+    const cell = 0.032,
+      seen = new Map(),
+      P = V(),
+      N = V(),
+      A = V(),
+      Bv = V(),
+      ab = V();
+    for (const m of ms) {
+      const g = m.geometry,
+        pos = g.attributes.position,
+        nor = g.attributes.normal,
+        si = g.attributes.skinIndex,
+        sw = g.attributes.skinWeight,
+        bones = m.skeleton.bones,
+        inv = m.skeleton.boneInverses;
+      if (!nor || !si) continue;
+      for (let i = 0; i < pos.count; i++) {
+        P.fromBufferAttribute(pos, i);
+        // the cape hangs behind and beside the body: the chest and belly never meet it
+        if (P.z > 0.07 || P.y < 0.04 || P.y > 1.62) continue;
+        let bi = si.getX(i),
+          bw = sw.getX(i);
+        for (let j = 1; j < 4; j++)
+          if (sw.getComponent(i, j) > bw) ((bw = sw.getComponent(i, j)), (bi = si.getComponent(i, j)));
+        N.fromBufferAttribute(nor, i);
+        // outer skin only: the normal must face away from its bone
+        const b = bones[bi],
+          ch = b.children.find(c => c.isBone);
+        A.copy(b.userData.rest);
+        Bv.copy(ch ? ch.userData.rest : A);
+        ab.subVectors(Bv, A);
+        const h = ab.lengthSq() ? Math.max(0, Math.min(1, P.clone().sub(A).dot(ab) / ab.lengthSq())) : 0;
+        if (N.dot(P.clone().sub(A.addScaledVector(ab, h))) <= 0) continue;
+        const k = `${Math.round(P.x / cell)},${Math.round(P.y / cell)},${Math.round(P.z / cell)},${bi}`;
+        if (seen.has(k)) continue;
+        seen.set(k, [m, bi, P.clone().applyMatrix4(inv[bi]), N.clone().transformDirection(inv[bi])]);
+      }
+    }
+    this.sp = [...seen.values()];
+    this.sw = new Float32Array(this.sp.length * 6);
+  }
+  // move the surface points to where the bones are now and file them in a grid of 6 cm cells
+  place() {
+    const { sp, sw } = this,
+      p = V(),
+      n = V(),
+      G = (this.grid = new Map());
+    for (let i = 0; i < sp.length; i++) {
+      const [m, bi, lp, ln] = sp[i],
+        M = m.skeleton.bones[bi].matrixWorld;
+      p.copy(lp).applyMatrix4(M);
+      n.copy(ln).transformDirection(M);
+      sw.set([p.x, p.y, p.z, n.x, n.y, n.z], i * 6);
+      const k =
+        (((p.x / 0.06) | 0) * 73856093) ^ ((((p.y + 4) / 0.06) | 0) * 19349663) ^ (((p.z / 0.06) | 0) * 83492791);
+      let c = G.get(k);
+      if (!c) G.set(k, (c = []));
+      c.push(i);
+    }
+  }
+  // push one particle out to the nearest armour point's surface, plus the cloth's own thickness
+  skinPush(k, damp) {
+    const { p, o, sw, grid } = this,
+      x = p[k],
+      y = p[k + 1],
+      z = p[k + 2],
+      gx = (x / 0.06) | 0,
+      gy = ((y + 4) / 0.06) | 0,
+      gz = (z / 0.06) | 0;
+    let bd = 0.05 * 0.05 * this.k * this.k,
+      bi = -1;
+    for (let a = -1; a < 2; a++)
+      for (let b = -1; b < 2; b++)
+        for (let c = -1; c < 2; c++) {
+          const L = grid.get(((gx + a) * 73856093) ^ ((gy + b) * 19349663) ^ ((gz + c) * 83492791));
+          if (L)
+            for (const i of L) {
+              const dx = x - sw[i * 6],
+                dy = y - sw[i * 6 + 1],
+                dz = z - sw[i * 6 + 2],
+                d = dx * dx + dy * dy + dz * dz;
+              if (d < bd) ((bd = d), (bi = i));
+            }
+        }
+    if (bi < 0) return;
+    const j = bi * 6,
+      e = (x - sw[j]) * sw[j + 3] + (y - sw[j + 1]) * sw[j + 4] + (z - sw[j + 2]) * sw[j + 5],
+      m = 0.022 * this.k;
+    if (e >= m) return;
+    const f = m - e;
+    p[k] += sw[j + 3] * f;
+    p[k + 1] += sw[j + 4] * f;
+    p[k + 2] += sw[j + 5] * f;
+    // cloth dragged over armour does not bounce off it
+    if (damp) {
+      o[k] += sw[j + 3] * f;
+      o[k + 1] += sw[j + 4] * f;
+      o[k + 2] += sw[j + 5] * f;
     }
   }
   show(v) {
