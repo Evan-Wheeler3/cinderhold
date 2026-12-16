@@ -2138,7 +2138,8 @@ const cp = V(0, 1.4, -3),
   ct = V(0, 1.3, 2),
   dP = V(),
   dT = V();
-let cf = 50;
+let cf = 50,
+  camX = 0;
 function camera(dt) {
   let k = 7,
     f = port ? 56 : 44;
@@ -2207,8 +2208,10 @@ function camera(dt) {
       f = port ? 54 : 40;
     } else {
       const y = boss.at('head').y;
-      dP.set(-0.8 + hx * 0.78, 1.92, -2.35 + hz * 0.5);
-      dT.set(-0.02 + hx * 0.34, 1.22 + (y - 1.9) * 0.16, 1.5);
+      // the lens leans with the hero's footwork but does not chase it: the duel stays framed
+      camX = lerp(camX, hx, 1 - Math.exp(-dt * 2.2));
+      dP.set(-0.8 + camX * 0.5, 1.92, -2.35 + hz * 0.5);
+      dT.set(-0.02 + camX * 0.22, 1.22 + (y - 1.9) * 0.16, 1.5);
       if (G.st === 'wind') {
         const c = BO[G.at],
           u = cl(boss.t / (c.wind || 1), 0, 1);
@@ -2852,6 +2855,7 @@ window.__d = {
     [rig, IDX, tex0] = await Promise.all([J('rig'), J('index'), loadTex()]);
     bar(30);
     hall = world = new World(sc, { key, rimA, rimB, hemi, gl });
+    if (S.deep) world.restart(S.deep);
     hero = new Fighter(rig, 1, PL, 0);
     boss = new Fighter(rig, 1.22, BO, Math.PI);
     stage.add(boss.root);

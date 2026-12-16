@@ -5,7 +5,7 @@
 import * as T from 'three';
 import { V, forge, glowTex } from './kit.js';
 import { emblem } from './cape.js';
-import { SETS, PASSAGES, START } from './sets.js';
+import { SETS, PASSAGES, START, THRONE } from './sets.js';
 
 const cl = (v, a, b) => Math.max(a, Math.min(b, v)),
   lerp = (a, b, t) => a + (b - a) * t,
@@ -774,7 +774,7 @@ export class World {
   ensure() {
     while (this.legs.length < this.leg + 3) {
       const f = this.nf || 0,
-        S = SETS[f % SETS.length];
+        S = f % 8 === 7 ? THRONE : SETS[f % SETS.length];
       if (this.lastF !== undefined) this.add(PASSAGES[(this.np = (this.np || 0) + 1) % PASSAGES.length]);
       this.add(S);
       this.lastF = f;
@@ -796,7 +796,7 @@ export class World {
     });
   }
   // back to the gate: throw the road away and lay it again from the start
-  restart() {
+  restart(f0 = 0) {
     for (const z of this.zones) {
       z.g.removeFromParent();
       z.g.traverse(o => {
@@ -816,7 +816,8 @@ export class World {
     this.leg = 0;
     this.u = 0;
     this.flip = undefined;
-    this.nf = this.np = this.lastF = undefined;
+    this.np = this.lastF = undefined;
+    this.nf = f0;
     this.add(START);
     this.ensure();
     this.place();

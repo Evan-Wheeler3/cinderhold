@@ -688,6 +688,133 @@ const CHAPEL = {
   },
 };
 
+// a stone knight, hands on the pommel of a sword stood point-down: s is his scale, he faces +z turned by ry
+function statue(k, x, z, s, ry, kk = 1) {
+  k.push(x, z, ry);
+  const L = (a, b, r0, r1) =>
+    k.limb(V(a[0] * s, a[1] * s, a[2] * s), V(b[0] * s, b[1] * s, b[2] * s), r0 * s, r1 * s, kk, 8);
+  k.box(1.5 * s, 0.5 * s, 1.3 * s, 0, 0, 0, 0, kk);
+  k.box(1.25 * s, 0.25 * s, 1.05 * s, 0, 0.5 * s, 0, 0, 0);
+  const y0 = 0.75;
+  for (const sd of [-1, 1]) {
+    L([sd * 0.2, y0, -0.05], [sd * 0.22, y0 + 0.9, 0], 0.13, 0.16);
+    L([sd * 0.22, y0 + 0.9, 0], [sd * 0.18, y0 + 1.75, 0.02], 0.16, 0.19);
+    k.box(0.26 * s, 0.12 * s, 0.4 * s, sd * 0.2 * s, y0 * s, 0.05 * s, 0, kk);
+  }
+  k.box(0.62 * s, 0.6 * s, 0.4 * s, 0, (y0 + 1.6) * s, 0, 0, kk);
+  k.box(0.72 * s, 0.62 * s, 0.44 * s, 0, (y0 + 2.15) * s, 0, 0, kk);
+  k.box(0.9 * s, 0.14 * s, 0.5 * s, 0, (y0 + 2.7) * s, 0, 0, kk);
+  for (const sd of [-1, 1]) {
+    k.cyl(0.2 * s, 0.24 * s, 0.26 * s, sd * 0.46 * s, (y0 + 2.6) * s, 0, 10, kk);
+    L([sd * 0.46, y0 + 2.65, 0], [sd * 0.3, y0 + 2.05, 0.34], 0.1, 0.12);
+    L([sd * 0.3, y0 + 2.05, 0.34], [sd * 0.06, y0 + 1.95, 0.5], 0.09, 0.1);
+  }
+  k.cyl(0.17 * s, 0.17 * s, 0.32 * s, 0, (y0 + 2.86) * s, 0, 10, kk);
+  k.cyl(0.18 * s, 0.13 * s, 0.12 * s, 0, (y0 + 3.18) * s, 0, 10, kk);
+  // the sword, point down before him
+  k.box(0.12 * s, 1.9 * s, 0.04 * s, 0, 0.6 * s, 0.5 * s, 0, 0);
+  k.box(0.6 * s, 0.07 * s, 0.08 * s, 0, 2.5 * s, 0.5 * s, 0, 0);
+  k.cyl(0.035 * s, 0.035 * s, 0.4 * s, 0, 2.57 * s, 0.5 * s, 6, 0);
+  k.pop();
+}
+
+// ---------- the throne room: where the king of the hold waits, at the end of a circuit
+const THRONE = {
+  fight: 1,
+  build(k) {
+    slab(k, 15, 42, 0, 20);
+    // the doors in and out
+    k.wall(16, 13, 1.1, 0, 0.6, 0, [[0, 3.2, 3]]);
+    k.wall(16, 13, 1.1, 0, 39.6, 0, [[0, 3, 2.8, 1]]);
+    for (const s of [-1, 1]) k.box(0.9, 13, 40, s * 7.6, 0, 20);
+    // the nave: paired columns and pointed arches, a clerestory above
+    for (let z = 4; z <= 36; z += 4) {
+      for (const s of [-1, 1]) k.col(s * 4.4, z, 7.6, 0.42, { seg: 12 });
+      if (z < 36) for (const s of [-1, 1]) k.arch(1.55, 0.35, 0.6, s * 4.4, 7.3, z + 2, H, 5, 1);
+    }
+    for (let z = 4; z <= 36; z += 4) k.arch(3.95, 0.4, 0.7, 0, 7.3, z, 0, 5, 1);
+    k.box(15, 0.6, 40, 0, 12.4, 20);
+    // the carpet down the middle, gold-edged
+    k.box(2.2, 0.02, 25, 0, 0, 14.5, 0, 3);
+    for (const s of [-1, 1]) k.box(0.1, 0.025, 25, s * 1.12, 0, 14.5, 0, 0);
+    // the dais and the throne
+    k.box(6.4, 0.25, 8.4, 0, 0, 31.2);
+    k.box(5.6, 0.25, 7.6, 0, 0.25, 31.4);
+    k.box(4.8, 0.25, 6.4, 0, 0.5, 31.8, 0, 0);
+    k.box(1.7, 0.6, 1.3, 0, 0.75, 32.4);
+    k.box(1.8, 3.6, 0.35, 0, 0.75, 33.1);
+    for (const s of [-1, 1]) {
+      k.box(0.25, 1.1, 1.3, s * 0.85, 0.75, 32.4, 0, 0);
+      k.cyl(0.14, 0.1, 0.9, s * 0.8, 4.3, 33.1, 8, 0);
+    }
+    k.arch(0.55, 0.12, 0.4, 0, 4.15, 33.1, 0, 0, 1);
+    // stone kings stand along the nave and over the throne
+    for (const z of [8, 20]) for (const s of [-1, 1]) statue(k, s * 6.1, z, 1.55, -s * H);
+    for (const s of [-1, 1]) statue(k, s * 5.7, 33.5, 1.9, -s * 0.5 + PI);
+    // light: braziers on the dais, fires down the nave, the forge-glow behind the throne
+    for (const s of [-1, 1]) k.brazier(s * 2.2, 29.6, 1.15, 16);
+    for (const z of [6, 14, 22]) for (const s of [-1, 1]) k.brazier(s * 3.3, z, 0.95, 11);
+    for (let z = 4; z <= 36; z += 8) for (const s of [-1, 1]) k.torch(s * 4.0, 3.4, z, s > 0 ? -H : H, 5);
+    k.wall(4.6, 9, 0.4, 0, 39.0, 0, [[0, 2.2, 4.5, 1, 4.5]]);
+    const win = k.halo(0, 8, 39.4, 9, '#ff8a3a', 0.45);
+    k.shaft(0, 9, 34, 1.2, 3.6, '#ffb070', 0.12);
+    for (const z of [10, 18, 26])
+      for (const s of [-1, 1])
+        k.banner(s * 7.0, 7.5, z, s > 0 ? -H : H, 1.4, 5, { bg: '#4a0e08', fg: '#c8962e', e: 'crown' });
+    k.banner(0, 7.6, 33.3, PI, 1.6, 3.6, { bg: '#3a0a06', fg: '#d8a63a', e: 'crown' });
+    k.candles(26, 0, 0.75, 30.6, 2.2, 0.5);
+    k.rubble(10, -5.6, 26, 1.2, 4, 0.1, 0.4);
+    k.bones(10, 3.6, 0, 12, 1.5, 5);
+    k.embers(-6, 6, 0.2, 9, 2, 38, 28);
+    const ms = [];
+    for (const z of [10, 18, 26, 34]) ms.push(k.mist(0, 1.4, z, 13, 5, PI, '#a0563a', 0.18));
+    return {
+      name: 'The Throne of Cinders',
+      title: 'The Cinder King',
+      c: ['#a07a34', '#3e3732', '#3a2414', '#7a1a10', '#2a2624', '#5a524a', '#3a3128', '#ffa030'],
+      rect: [-7.6, 7.6, 0.6, 40],
+      amb: {
+        fog: '#3a1e14',
+        den: 0.028,
+        key: '#ffc890',
+        ki: 3.4,
+        rimA: '#ff8a40',
+        rai: 2.8,
+        rimB: '#ffd8a0',
+        rbi: 1.8,
+        hs: '#8a5a40',
+        hg: '#2a1610',
+        hi: 0.95,
+        exp: 1.18,
+        zen: '#120604',
+        cc: '#7a2a10',
+        moon: 0.1,
+        dust: '#ffc890',
+      },
+      path: [
+        [0, 0],
+        [0, 3],
+        [0, 9],
+        [0, 15],
+        [0, 16],
+        [0, 16.7],
+        [0.95, 17.9],
+        [2.6, 21],
+        [3.0, 26],
+        [3.0, 34],
+        [1.4, 37.6],
+        [0, 39.6],
+        [0, 41.4],
+      ],
+      fight: [0, 16],
+      exit: [0, 41.4, 0],
+      update(z, t, h) {
+        win.material.opacity = 0.4 + 0.08 * Math.sin(t * 1.3);
+      },
+    };
+  },
+};
+
 // ---------- passages: the walk between duels
 const CLOISTER = {
   build(k) {
@@ -840,6 +967,7 @@ const CRYPT = {
 };
 
 export const SETS = [HALL, BRIDGE, OSSUARY, CHAPEL];
+export { THRONE };
 export const PASSAGES = [CLOISTER, CRYPT];
 
 // ---------- painted textures
