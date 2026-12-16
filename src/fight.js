@@ -560,6 +560,7 @@ function num(p, t, c = '') {
 function reset(keep) {
   const Hs = P.hero(S),
     F = P.foe(S, S.deep);
+  F.hp = Math.round(F.hp * (who.hp || 1));
   G = {
     H: Hs,
     F,
@@ -597,7 +598,7 @@ function reset(keep) {
   };
   F.speed *= who.sp;
   F.dmg *= who.dm;
-  $('#top b').textContent = who.n + ', ' + (stageLeg?.title || 'The Hollow Crown').replace(/^The /, 'the ');
+  $('#top b').textContent = who.n + ', ' + (who.t || stageLeg?.title || 'The Hollow Crown').replace(/^The /, 'the ');
   $('#lvb').textContent = 'Level ' + F.lv;
   hero.root.position.set(0, 0, 0);
   boss.root.position.set(0, 0, DIST);
@@ -913,6 +914,44 @@ const ROSTER = {
     ],
   },
 };
+// the second time round they come back in other armor; the eighth fight is the king of the hold
+const RISEN = {
+  'The Hollow Crown': [16, 16, 16, 16],
+  'Keeper of the Span': [13, 13, 14, 13],
+  'Warden of the Bones': [10, 10, 10, 10],
+  'The Unhallowed': [18, 18, 17, 18],
+};
+const KING = {
+  n: 'Ashkar',
+  t: 'The Cinder King',
+  g: [29, 29, 29, 29],
+  glow: '#ffb020',
+  trail: '#ffe0a0',
+  sp: 1.12,
+  dm: 1.2,
+  hp: 1.6,
+  king: 1,
+  pat: [
+    [
+      ['L', 'lunge'],
+      ['R', 'spin'],
+    ],
+    [
+      ['L', 'R', 'lunge', 'spin'],
+      ['kick', 'D', 'U'],
+    ],
+    [
+      ['L', 'R', 'L', 'R', 'lunge'],
+      ['spin', 'D', 'U', 'D'],
+    ],
+  ],
+};
+function whoFor(leg) {
+  const b = ROSTER[leg.title] || ROSTER['The Hollow Crown'];
+  if (S.deep % 8 === 7) return KING;
+  if (Math.floor(S.deep / 4) % 2 === 1) return { ...b, g: RISEN[leg.title] || b.g, t: (leg.title || '') + ', Risen' };
+  return b;
+}
 let who = ROSTER['The Hollow Crown'],
   worn = null;
 const dark = glow => j => ({
@@ -974,9 +1013,9 @@ function wait(leg) {
   boss.anim(1 / 60);
   boss.root.updateMatrixWorld(true);
   boss.cape.reset();
-  who = ROSTER[leg.title] || ROSTER['The Hollow Crown'];
+  who = whoFor(leg);
   $('#name h2').textContent = who.n;
-  $('#name p').textContent = leg.title || 'The Hollow Crown';
+  $('#name p').textContent = who.t || leg.title || 'The Hollow Crown';
   if (boss.on.armor) boss.ready = rearm(who);
 }
 function placeStage() {
@@ -1538,7 +1577,12 @@ function end(win) {
     if (!S.best || t < S.best) S.best = t;
   }
   const r = P.reward(S, { lv, parry: G.parry, perf: G.perf, hits: G.hits }, win),
-    xp0 = S.xp,
+    king = win && who.king;
+  if (king) {
+    r.xp = Math.round(r.xp * 2.5);
+    r.gold = Math.round(r.gold * 2.5);
+  }
+  const xp0 = S.xp,
     lv0 = S.lv,
     out = P.pay(S, r);
   if (win) {
@@ -1546,7 +1590,7 @@ function end(win) {
     S.far = Math.max(S.far, S.deep);
   }
   save();
-  $('#end h2').textContent = win ? 'Victory' : 'You fell';
+  $('#end h2').textContent = king ? 'The King falls' : win ? 'Victory' : 'You fell';
   $('#sub').textContent = win
     ? `Won in ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')} · Level ${lv} foe`
     : `It had ${Math.ceil((G.bhp / G.bmax) * 100)}% left. You rise again at the gate, stronger.`;
@@ -1578,8 +1622,11 @@ function end(win) {
         900,
       );
   }, 250);
-  won = !!win;
-  $('#again').textContent = win ? 'Onward' : 'Rise again';
+  won = !!win && !king;
+  if (king)
+    $('#sub').textContent =
+      'The hold is yours, until the fires wake it again. A new age begins, and they return stronger.';
+  $('#again').textContent = king ? 'Begin a new age' : win ? 'Onward' : 'Rise again';
   $('#toMenu').textContent = S.pts ? 'Spend points & gear' : 'Change gear';
 }
 // you fell: the run starts over at the gate. what you learned and own stays with you
@@ -1800,8 +1847,10 @@ function step(raw) {
     if (f.l > 0) {
       f.l -= raw;
       const k = f.l / f.m;
-      f.s.scale.setScalar(f.z * (1.25 - k * 0.5));
-      f.s.material.opacity = k;
+      // a flash near the lens is kept small so it never whites out the view
+      const d = f.s.position.distanceTo(cam.position);
+      f.s.scale.setScalar(f.z * 0.8 * Math.min(1, d / 2.6) * (1.25 - k * 0.5));
+      f.s.material.opacity = k * k * 0.7;
       f.s.visible = f.l > 0;
     }
   camera(raw);
