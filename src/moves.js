@@ -2118,6 +2118,9 @@ export function weight(c, o = {}) {
 }
 for (const n of ['L', 'R', 'U', 'D']) PL[n] = weight(PL[n]);
 for (const n of ['L', 'R', 'U', 'D']) if (BO[n]) BO[n] = weight(BO[n]);
+// the big blows: the body drops into the slam and drives behind the lunge, but their own footwork stays
+BO.slam = weight(BO.slam, { step: 0, yaw: 4, chest: 4, dip: 0.07, pitch: 10 });
+BO.lunge = weight(BO.lunge, { step: 0, yaw: 3, chest: 3, dip: 0.04, lean: 0.08, pitch: 6 });
 // parries meet the blow with the body too, but hold their ground
 for (const n of ['pL', 'pR', 'pU', 'pD']) if (PL[n]) PL[n] = weight(PL[n], { step: 0.04, dip: 0.03, yaw: 5, chest: 4 });
 // feet that slide on the floor read as weightless. plant each foot where it lands; when the clip has carried it

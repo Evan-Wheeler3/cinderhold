@@ -190,10 +190,13 @@ export class Body {
     this.av = [V(), V(), V()];
   }
   // a knock: springs on hips, chest and head that ring out on top of any animation
-  knock(x, y, z, m = 1) {
-    this.av[0].add(V(x, y, z).multiplyScalar(0.35 * m));
+  // h: where the blow landed, 0 at the hips to 1 at the head. a high blow snaps the head, a low one rocks the hips
+  knock(x, y, z, m = 1, h = 0.5) {
+    const lo = 1.4 - h,
+      hi = 0.6 + h;
+    this.av[0].add(V(x, y, z).multiplyScalar(0.35 * m * lo));
     this.av[1].add(V(x, y, z).multiplyScalar(m));
-    this.av[2].add(V(x, y, z).multiplyScalar(1.5 * m));
+    this.av[2].add(V(x, y, z).multiplyScalar(1.5 * m * hi));
   }
   springs(dt) {
     const K = [190, 150, 120],

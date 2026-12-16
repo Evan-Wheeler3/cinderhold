@@ -1414,7 +1414,7 @@ function impact() {
   shake = 0.62;
   buzz(50);
   const s = { L: 1, R: -1 }[G.at] || 0;
-  hero.knock(-180, s * 160, s * 90);
+  hero.knock(-180 * (0.8 + R() * 0.4), s * 160 * (0.8 + R() * 0.4), s * 90 * (0.8 + R() * 0.4), 1, 0.4 + R() * 0.5);
   kick.set(-s * 0.12, 0, -0.12);
   hurtV = 1;
   hero.play('hurt', { fade: 0.04, speed: 1.15 });
@@ -1545,7 +1545,12 @@ function land(d) {
   boss.play(G.st === 'broken' ? 'k' + d : big ? 'stum' : 'h' + d, { fade: 0.045 });
   const s = { L: -1, R: 1 }[d] || 0,
     v = { D: 120, U: -140 }[d] || -40;
-  boss.knock(v, s * 120, s * -60, big ? 1.2 : 0.8);
+  // no two blows land alike: where the blade met him and a little chance shape the recoil
+  const py = boss.at('pelvis').y,
+    hy = boss.at('head').y,
+    h = Math.max(0, Math.min(1, (at.y - py) / (hy - py || 1))),
+    j = () => 0.8 + R() * 0.4;
+  boss.knock(v * j(), s * 120 * j(), (s || (R() < 0.5 ? -1 : 1) * 0.5) * -60 * j(), big ? 1.2 : 0.8, h);
   G.push += big ? 0.16 : 0.07;
   kick.set(s * 0.03, d === 'D' ? -0.03 : d === 'U' ? 0.03 : 0, 0.05);
   G.mg = Math.min(1, G.mg + 0.022);
