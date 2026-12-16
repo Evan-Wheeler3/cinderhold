@@ -188,6 +188,30 @@ const LAG = {
     ch: Object.keys(LAG).filter(k => LAG[k] === l),
     buf: new Float32Array(NP),
   }));
+const NOLOOK = new Set([
+    'kill',
+    'die',
+    'kneel',
+    'impaled',
+    'topple',
+    'roar',
+    'salute',
+    'maim',
+    'bare',
+    'rise',
+    'walk',
+    'stand',
+  ]),
+  LK = {
+    t: V(),
+    p: V(),
+    d: V(),
+    f: V(),
+    q: new T.Quaternion(),
+    pq: new T.Quaternion(),
+    dq: new T.Quaternion(),
+    id: new T.Quaternion(),
+  };
 class Fighter extends Body {
   constructor(r, s, set, face) {
     super(JSON.parse(JSON.stringify(r)), s);
@@ -270,6 +294,7 @@ class Fighter extends Body {
     this.solve(this.p);
     this.g.rotation.y = (this.p[NP - 1] * Math.PI) / 180;
     this.root.updateMatrixWorld(true);
+    this.look(dt);
     for (const k of [FL, FR]) {
       const y = this.p[k];
       if (y > 0.118) this['u' + k] = 1;
@@ -277,6 +302,37 @@ class Fighter extends Body {
         this['u' + k] = 0;
         this.foot && this.foot();
       }
+    }
+  }
+  // eyes on the enemy: neck and head turn toward the other fighter's face, within what a neck can do.
+  // it lets go in moments that own the head (a finisher, a fall, a roar to the sky)
+  look(dt) {
+    const o = this.foe;
+    if (!o) return;
+    const w = NOLOOK.has(this.n) ? 0 : 1;
+    this.lw = (this.lw ?? w) + (w - (this.lw ?? w)) * Math.min(1, dt * 7);
+    if (this.lw < 0.02) return;
+    const B = this.b;
+    o.b.head.getWorldPosition(LK.t);
+    for (const [k, share, lim] of [
+      ['neck', 0.4, 0.45],
+      ['head', 1, 0.6],
+    ]) {
+      const b = B[k];
+      b.getWorldPosition(LK.p);
+      b.getWorldQuaternion(LK.q);
+      LK.f.set(0, 0, 1).applyQuaternion(LK.q);
+      LK.d.subVectors(LK.t, LK.p).normalize();
+      LK.dq.setFromUnitVectors(LK.f, LK.d);
+      const a = 2 * Math.acos(Math.min(1, Math.abs(LK.dq.w)));
+      if (a < 1e-4) continue;
+      // turn a share of the way, never past the limit
+      const k2 = (Math.min(a, lim) / a) * share * this.lw * 0.85;
+      LK.dq.slerp(LK.id, 1 - k2);
+      LK.q.premultiply(LK.dq);
+      b.parent.getWorldQuaternion(LK.pq);
+      b.quaternion.copy(LK.pq.invert().multiply(LK.q));
+      b.updateMatrixWorld(true);
     }
   }
   toHit() {
@@ -3015,6 +3071,8 @@ window.__d = {
     hero.cape = new Cape(sc, tex0, hero.b);
     boss.cape = new Cape(sc, tex0, boss.b, { k: 1.22, f: -1, q: 4 });
     // the cloth lies over the armour actually worn, not over a rough stand-in
+    hero.foe = boss;
+    boss.foe = hero;
     for (const f of [hero, boss]) f.cape.surf = () => f.g.children.filter(o => o.isSkinnedMesh && o.visible);
     bar(45);
     let n = 0;

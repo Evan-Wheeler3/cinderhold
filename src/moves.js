@@ -2120,3 +2120,82 @@ for (const n of ['L', 'R', 'U', 'D']) PL[n] = weight(PL[n]);
 for (const n of ['L', 'R', 'U', 'D']) if (BO[n]) BO[n] = weight(BO[n]);
 // parries meet the blow with the body too, but hold their ground
 for (const n of ['pL', 'pR', 'pU', 'pD']) if (PL[n]) PL[n] = weight(PL[n], { step: 0.04, dip: 0.03, yaw: 5, chest: 4 });
+// feet that slide on the floor read as weightless. plant each foot where it lands; when the clip has carried it
+// more than a few centimetres away, it steps there instead: a quick lifted step that lands where the clip will be
+export function plant(c, o = {}) {
+  const T = c.len,
+    N = Math.max(24, Math.ceil(T * 60)),
+    dt = T / N,
+    thr = o.thr ?? 0.03,
+    dur = o.dur ?? 0.17,
+    lift = o.lift ?? 0.05,
+    P = [];
+  for (let i = 0; i <= N; i++) {
+    const p = new Float32Array(NP);
+    sampleClip(c, i * dt, p);
+    P.push(p);
+  }
+  const steps = Math.max(2, Math.round(dur / dt));
+  for (const f of ['lf', 'rf']) {
+    const k = OF[f],
+      g = P[0][k + 1] + 0.02;
+    let px = P[0][k],
+      pz = P[0][k + 2],
+      s = null;
+    for (let i = 0; i <= N; i++) {
+      const p = P[i],
+        air = p[k + 1] > g + 0.012;
+      if (s) {
+        // mid-step: ease from where it left to where the clip will be at the end of the step
+        const u = (i - s.i0) / s.n,
+          e = u * u * (3 - 2 * u),
+          j = s.i0 + s.n;
+        p[k] = s.x + (P[j][k] - s.x) * e;
+        p[k + 2] = s.z + (P[j][k + 2] - s.z) * e;
+        p[k + 1] = Math.max(p[k + 1], g - 0.02 + s.h * Math.sin(Math.PI * u));
+        if (u >= 1 || i === N) {
+          px = P[j][k];
+          pz = P[j][k + 2];
+          s = null;
+        }
+        continue;
+      }
+      if (air) {
+        // the clip lifts the foot itself: it is free, and plants again where it comes down
+        px = p[k];
+        pz = p[k + 2];
+        continue;
+      }
+      const d = Math.hypot(p[k] - px, p[k + 2] - pz),
+        // a foot must also end the clip where the clip ends it, so blends out stay clean
+        late = i >= N - steps && Math.hypot(P[N][k] - px, P[N][k + 2] - pz) > 0.008;
+      if (d > thr || late) {
+        const n = Math.min(steps, N - i);
+        if (n < 2) {
+          p[k] = px;
+          p[k + 2] = pz;
+          continue;
+        }
+        const j = Math.min(N, i + n),
+          far = Math.hypot(P[j][k] - px, P[j][k + 2] - pz);
+        s = { i0: i, n, x: px, z: pz, h: Math.min(lift, 0.015 + far * 0.35) };
+        i--;
+        continue;
+      }
+      p[k] = px;
+      p[k + 2] = pz;
+    }
+  }
+  const K = P.map((p, i) => ({ t: i * dt, p }));
+  for (let i = 0; i <= N; i++) {
+    const m = new Float32Array(NP),
+      a = K[Math.max(0, i - 1)],
+      b = K[Math.min(N, i + 1)],
+      d = b.t - a.t || 1;
+    for (let j = 0; j < NP; j++) m[j] = (b.p[j] - a.p[j]) / d;
+    K[i].m = m;
+  }
+  return { ...c, K, len: T };
+}
+// every clip but the walk cycle, whose feet travel with the body on purpose
+for (const L of [PL, BO]) for (const n in L) if (n !== 'walk' && L[n] && L[n].K) L[n] = plant(L[n]);
